@@ -1301,13 +1301,29 @@ body {
 .col-res-date,
 .col-phone,
 .col-address,
-.col-symptoms,
 .col-name,
 .col-visa-type,
 .col-visa-expiry,
 /* 예약 목록의 유입경로 셀에 white-space: nowrap 적용 */
 .col-inflow {
   white-space: nowrap;
+}
+
+/* 관리자 페이지 예약 상세 목록의 증상 컬럼은 긴 내용일 때 2~3줄 이상 세로 줄바꿈되도록 허용하여 유입경로 컬럼과의 간격을 적당히 유지 */
+#content-reservations .admin-table .col-symptoms {
+  white-space: normal;
+  min-width: 150px;
+  max-width: 260px;
+}
+
+#content-reservations .admin-table .symptoms-cell-text {
+  width: max-content;
+  min-width: 120px;
+  max-width: 260px;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 
 /* 관리자 페이지 예약 목록의 유입경로 인라인 입력란 커스텀 스타일 */
@@ -1989,6 +2005,20 @@ body {
   #reservation-list td.col-inflow {
     word-break: break-all;
     max-width: 65%;
+  }
+
+  /* 모바일 카드 뷰에서 증상 내부 래퍼가 부모 flex 셀 내에서 자연스럽게 우측 정렬 및 줄바꿈되도록 데스크톱 폭 고정 해제 */
+  #content-reservations .admin-table #reservation-list td.col-symptoms {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #content-reservations .admin-table #reservation-list td.col-symptoms .symptoms-cell-text {
+    width: auto;
+    min-width: 0;
+    max-width: 65%;
+    text-align: right;
+    word-break: break-word;
   }
 
   /* 모바일 뷰 카드 형태 레이아웃에서 유입경로 입력창이 우측 정렬 및 조화로운 너비를 가지도록 조정 */

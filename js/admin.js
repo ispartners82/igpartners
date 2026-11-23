@@ -419,7 +419,8 @@ function initPage() {
         <td class="col-res-date font-bold text-accent">${escapeHtml(data.reservationDate || "-")}</td>
         <td class="col-res-time font-bold" style="color: #67e8f9;">${escapeHtml(data.reservationTime || "-")}</td>
         <td class="col-address">${escapeHtml(data.address || "-")}</td>
-        <td class="col-symptoms">${escapeHtml(data.symptoms || "-")}</td>
+        <!-- 긴 증상 내용이 가로로 끝없이 늘어나 유입경로 컬럼이 밀리지 않도록 전용 래퍼로 감싸 줄바꿈 제어 -->
+        <td class="col-symptoms"><div class="symptoms-cell-text">${escapeHtml(data.symptoms || "-")}</div></td>
         <!-- 증상과 상태 컬럼 사이에 유입경로(inflow)를 직접 수정 가능한 인라인 input 텍스트 필드로 렌더링 -->
         <td class="col-inflow"><input type="text" class="inflow-edit-input" data-id="${docId}" value="${escapeHtml(data.inflow || '')}" placeholder="유입경로 입력" /></td>
         <td class="col-alimtalk"><span class="badge ${alimtalkBadgeClass}" ${alimtalkTitleAttr}>${alimtalkBadgeText}</span></td>

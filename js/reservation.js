@@ -1,4 +1,4 @@
-// Firebase App, DB 및 Auth 공통 모듈 연동 (캐시 무효화 버전: v=261120_4)
+// Firebase App, DB 및 Auth 공통 모듈 연동 (캐시 무효화 버전: v=261123_1)
 import { db, auth } from "./firebase-db.js?v=261120_4";
 import { createSolapiAuthHeader } from "./common-utils.js?v=261120_4";
 import { collection, addDoc, serverTimestamp, doc, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -16,8 +16,8 @@ function initReservationPage() {
   const SOLAPI_PF_ID = "KA01PF260722073645289pLAZp0cKRLD"; // 솔라피 콘솔에서 발급받은 카카오톡 채널 고유 연동 프로필 ID (pfId)
   // 기존 승인 완료된 알림톡 템플릿 ID (신규 템플릿 검수 완료 전까지 기본 유지하여 발송 오류 방지)
   const LEGACY_SOLAPI_TEMPLATE_ID = "KA01TP260917074840400ff0zrEUDfKQ";
-  // 신규 알림톡 템플릿(통역요청 포함) 검수 승인 후 발급된 ID로 교체하면 통역요청 항목이 자동 활성화됩니다.
-  const SOLAPI_TEMPLATE_ID = "KA01TP260917074840400ff0zrEUDfKQ";
+  // 신규 알림톡 템플릿(통역요청 포함) 검수 승인 완료된 ID 적용 — 통역요청 항목 자동 활성화
+  const SOLAPI_TEMPLATE_ID = "KA01TP261120064136307HSLukzL5DRR";
   const SOLAPI_SENDER_NUMBER = "01028196392";   // 솔라피에 등록 및 발송 등록된 발신번호 (예: 01012345678)
 
   // 솔라피 API를 호출하여 등록된 관리자 휴대폰으로 예약 정보 알림톡을 다중 전송하는 비동기 함수
