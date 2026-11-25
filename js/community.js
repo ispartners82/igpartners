@@ -5,9 +5,9 @@
  * =========================================================================
  */
 
-import { auth, db } from "./firebase-db.js?v=261120_4";
-import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261120_4";
-import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261120_4";
+import { auth, db } from "./firebase-db.js?v=261125_1";
+import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261125_1";
+import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261125_1";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, query, limit, orderBy, addDoc, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 

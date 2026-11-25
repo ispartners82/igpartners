@@ -34,8 +34,10 @@ export function sanitizeUrl(url, fallback = "") {
   const isSafeHttp = normalized.startsWith("http://") || normalized.startsWith("https://");
   const isSafeRelative = trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../");
   const isSafeImageDataUrl = /^data:image\/(png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=]+$/i.test(normalized);
-  // 첨부파일 다운로드용 안전한 DataURL 허용 (한컴오피스 .hwp/.hwpx, MS Office vnd.*, 압축/문서, 빈 MIME 포함, HTML/SVG 실행형 제외)
-  const isSafeFileDataUrl = /^data:(?:(?:application\/(?:pdf|msword|rtf|hwp|x-hwp|haansofthwp|x-hwpx|zip|x-zip-compressed|x-7z-compressed|x-rar-compressed|octet-stream|vnd\.[a-z0-9.+-]+)|text\/(?:plain|csv))(?:;charset=[a-z0-9-]+)?)?;base64,[a-z0-9+/=]+$/i.test(normalized);
+  // 첨부파일 다운로드용 안전한 DataURL 허용
+  // 한국어 Windows(한컴오피스 설치 환경)에서 .docx/.xlsx/.pptx 파일이 application/haansoftdocx 등으로 매핑되는 경우를 포함해
+  // 한컴(haansoft*), MS Office(vnd.*, docx/xlsx/pptx, x-ole-storage), PDF/압축/텍스트 계열만 선별 허용하고 HTML/SVG/JS 실행형 MIME은 차단
+  const isSafeFileDataUrl = /^data:(?:(?:application\/(?:pdf|msword|rtf|hwp|x-hwp|hwpx|x-hwpx|docx|x-docx|xlsx|x-xlsx|pptx|x-pptx|x-ole-storage|haansoft[a-z0-9.+-]+|zip|x-zip-compressed|x-7z-compressed|x-rar-compressed|gzip|x-gzip|octet-stream|vnd\.[a-z0-9.+-]+)|text\/(?:plain|csv))(?:;charset=[a-z0-9-]+)?)?;base64,[a-z0-9+/=]+$/i.test(normalized);
 
   if (isSafeHttp || isSafeRelative || isSafeImageDataUrl || isSafeFileDataUrl) {
     return trimmed;

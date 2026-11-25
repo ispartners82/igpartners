@@ -1,6 +1,6 @@
-import { auth, db } from "/js/firebase-db.js?v=261120_4";
-import { escapeHtml, formatInterpretationBadge } from "/js/common-utils.js?v=261120_4";
-import { LANG_LIST, LANG_SHORT_LABELS, LANG_PLAIN_NAMES } from "/js/lang-config.js?v=261120_4";
+import { auth, db } from "/js/firebase-db.js?v=261125_1";
+import { escapeHtml, formatInterpretationBadge } from "/js/common-utils.js?v=261125_1";
+import { LANG_LIST, LANG_SHORT_LABELS, LANG_PLAIN_NAMES } from "/js/lang-config.js?v=261125_1";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, query, orderBy, limit, onSnapshot, doc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
