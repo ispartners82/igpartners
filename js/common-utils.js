@@ -62,7 +62,12 @@ export function sanitizeRichHtml(rawHtml) {
     parsedDoc.body.querySelectorAll(tag).forEach((el) => el.remove());
   });
 
-  // 본문 내 인라인 이미지 삭제 버튼(에디터 잔여물)이 읽기 뷰에 남지 않도록 정리하되, 허용 속성만 남깁니다.
+  // 에디터에서 이미지 우측 상단에 삽입된 삭제(X) 버튼 잔여물이 읽기 뷰에 남지 않도록 DOM에서 완전히 제거
+  parsedDoc.body.querySelectorAll('.btn-inline-img-remove, button[title="사진 삭제"], .editor-inline-image-wrap button').forEach((btn) => {
+    btn.remove();
+  });
+
+  // 허용된 안전 속성만 남기고 이벤트 핸들러 및 위험 속성을 정리합니다.
   const allowedAttrs = new Set(["class", "style", "src", "href", "alt", "title", "target", "rel", "contenteditable"]);
 
   const walkAndSanitize = (node) => {

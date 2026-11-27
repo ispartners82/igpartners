@@ -5783,6 +5783,109 @@ body.home-page {
   color: #ffffff;
 }
 
+/* 글쓰기·수정 에디터 본문 인라인 이미지 컨테이너 및 호버 전용 삭제(X) 버튼 */
+.editor-inline-image-box {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 243, 255, 0.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  background: rgba(10, 15, 30, 0.95);
+}
+
+#write-content-editor .btn-inline-img-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(239, 68, 68, 0.92);
+  color: #ffffff;
+  border: none;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+  z-index: 2;
+}
+
+#write-content-editor .editor-inline-image-box:hover .btn-inline-img-remove,
+#write-content-editor .editor-inline-image-box:focus-within .btn-inline-img-remove,
+#write-content-editor .btn-inline-img-remove:focus-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#write-content-editor .btn-inline-img-remove:hover {
+  background: #dc2626;
+  transform: scale(1.08);
+}
+
+/* 게시글 상세 읽기 화면에서는 에디터 삭제 버튼이 절대 노출되지 않도록 방어 */
+#cafe-post-detail-section .btn-inline-img-remove,
+#cafe-post-detail-section button[title="사진 삭제"] {
+  display: none !important;
+}
+
+/* 글쓰기·수정 폼 상단 사진 첨부 미리보기 썸네일 및 호버 전용 삭제(X) 버튼 */
+.photo-preview-thumb {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 243, 255, 0.3);
+  background: #0f172a;
+}
+
+.photo-preview-thumb .btn-photo-preview-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: rgba(239, 68, 68, 0.92);
+  color: #ffffff;
+  border: none;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+}
+
+.photo-preview-thumb:hover .btn-photo-preview-remove,
+.photo-preview-thumb:focus-within .btn-photo-preview-remove,
+.photo-preview-thumb .btn-photo-preview-remove:focus-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.photo-preview-thumb .btn-photo-preview-remove:hover {
+  background: #dc2626;
+  transform: scale(1.08);
+}
+
 /* 글쓰기 본문 내용 입력란 상단 욕설 및 19금 금지 규정 안내 박스 */
 .cafe-write-warning-box {
   display: flex;

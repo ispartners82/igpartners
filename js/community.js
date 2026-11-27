@@ -5,9 +5,9 @@
  * =========================================================================
  */
 
-import { auth, db } from "./firebase-db.js?v=261125_1";
-import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261125_1";
-import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261125_1";
+import { auth, db } from "./firebase-db.js?v=261127_1";
+import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261127_1";
+import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261127_1";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, query, limit, orderBy, addDoc, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
@@ -17,6 +17,172 @@ let availableRoles = DEFAULT_AVAILABLE_ROLES.map(r => ({ ...r }));
 // 전체 등급 및 관리자 등급 키 헬퍼 배열
 const ALL_ROLE_KEYS = availableRoles.map(r => r.key);
 const ADMIN_ROLE_KEYS = ["super_admin", "admin", "admin_user"];
+
+// 작성자 UID별 최신 회원 등급(role) 메모리 캐시 (동일 작성자 중복 조회 방지로 Firestore 무료 읽기 절감)
+const authorProfileRoleCache = new Map();
+
+/**
+ * 3가지 관리자 등급(super_admin, admin, admin_user)에 해당하는 경우 공식 등급명을 반환하는 헬퍼
+ * @param {string} roleKey - 사용자 등급 키
+ * @returns {string} 관리자 등급명이면 라벨 문자열, 아니면 빈 문자열
+ */
+function getAdminRoleDisplayLabel(roleKey) {
+  const normalized = String(roleKey || "").trim().toLowerCase();
+  if (!ADMIN_ROLE_KEYS.includes(normalized)) return "";
+
+  const matched = availableRoles.find(r => String(r.key || "").toLowerCase() === normalized);
+  if (matched && matched.label) return matched.label;
+
+  const defaultMeta = DEFAULT_AVAILABLE_ROLES.find(r => r.key === normalized);
+  return defaultMeta ? defaultMeta.label : "";
+}
+
+/**
+ * 등급 표기 텍스트(공백 유무 무관)가 3가지 관리자 등급에 해당할 때 공식 등급 키를 역추적하는 헬퍼
+ * - 구형 게시글/댓글 데이터에 authorUid 또는 role 키가 누락된 경우 보조 판별용으로 사용합니다.
+ * @param {string} labelText - 등급 표기명 또는 작성자명 문자열
+ * @returns {string} 매칭되는 관리자 등급 키(super_admin, admin, admin_user) 또는 빈 문자열
+ */
+function findAdminRoleKeyByText(labelText) {
+  const compact = String(labelText || "").replace(/\s+/g, "").toLowerCase();
+  if (!compact) return "";
+
+  for (const roleKey of ADMIN_ROLE_KEYS) {
+    const label = getAdminRoleDisplayLabel(roleKey);
+    if (label && label.replace(/\s+/g, "").toLowerCase() === compact) {
+      return roleKey;
+    }
+  }
+
+  if (compact === "최고관리자") return "super_admin";
+  if (compact === "일반관리자") return "admin";
+  if (compact === "관리자") return "admin_user";
+  return "";
+}
+
+/**
+ * 게시글/댓글 작성자의 표시명과 우측 등급 배지 노출 여부를 공통 계산하는 내부 헬퍼
+ * - 3가지 관리자 등급(최고 관리자, 일반 관리자, 관리자)이면 실명 대신 등급명만 표출하고 우측 배지를 숨깁니다.
+ * @param {Object} item - 게시글 또는 댓글 데이터 객체
+ * @param {string} fallbackBadgeText - 일반 등급일 때 사용할 기본 우측 배지 텍스트
+ * @returns {{ displayName: string, showRoleBadge: boolean, roleBadgeText: string, isAdminRole: boolean }}
+ */
+function resolveAuthorDisplayCommon(item, fallbackBadgeText) {
+  if (!item) {
+    return {
+      displayName: "회원",
+      showRoleBadge: Boolean(fallbackBadgeText),
+      roleBadgeText: fallbackBadgeText || "",
+      isAdminRole: false
+    };
+  }
+
+  const cachedRole = item.authorUid ? (authorProfileRoleCache.get(item.authorUid) || "") : "";
+  const rawSavedRole = String(item.authorRoleKey || item.savedAuthorRole || item.authorRole || "").trim().toLowerCase();
+  const normalizedSavedRole = rawSavedRole && rawSavedRole !== "u" ? rawSavedRole : "";
+  let effectiveRoleKey = cachedRole || normalizedSavedRole;
+
+  // UID 및 등급 키가 없는 구형 데이터는 저장된 등급 라벨 또는 구형 관리자 이름에서 3대 관리자 등급을 보조 판별
+  if (!effectiveRoleKey) {
+    effectiveRoleKey = findAdminRoleKeyByText(item.authorRoleLabel);
+  }
+  if (!effectiveRoleKey && !item.authorUid) {
+    const legacyNameRole = findAdminRoleKeyByText(item.authorName);
+    if (legacyNameRole === "super_admin" || legacyNameRole === "admin") {
+      effectiveRoleKey = legacyNameRole;
+    }
+  }
+
+  const adminLabel = getAdminRoleDisplayLabel(effectiveRoleKey);
+  if (adminLabel) {
+    return {
+      displayName: adminLabel,
+      showRoleBadge: false,
+      roleBadgeText: "",
+      isAdminRole: true
+    };
+  }
+
+  const rawName = String(item.authorName || "회원").trim();
+  return {
+    displayName: rawName || "회원",
+    showRoleBadge: Boolean(fallbackBadgeText),
+    roleBadgeText: fallbackBadgeText || "",
+    isAdminRole: false
+  };
+}
+
+/**
+ * 게시글 작성자의 게시판/상세보기 표시명과 우측 등급 배지('U') 노출 여부를 계산하는 헬퍼
+ * - 3가지 관리자 등급(최고 관리자, 일반 관리자, 관리자)에 해당하면 실명 대신 등급명만 표출합니다.
+ * @param {Object} post - 게시글 데이터 객체
+ * @returns {{ displayName: string, showRoleBadge: boolean, roleBadgeText: string, isAdminRole: boolean }}
+ */
+function resolvePostAuthorDisplay(post) {
+  return resolveAuthorDisplayCommon(post, "U");
+}
+
+/**
+ * 댓글/대댓글 작성자의 표시명과 우측 등급 배지 노출 여부를 계산하는 헬퍼
+ * - 3가지 관리자 등급(최고 관리자, 일반 관리자, 관리자)이면 실명 대신 등급명만 표시하고 우측 등급 배지를 숨깁니다.
+ * @param {Object} comment - 댓글 데이터 객체
+ * @returns {{ displayName: string, showRoleBadge: boolean, roleBadgeText: string, isAdminRole: boolean }}
+ */
+function resolveCommentAuthorDisplay(comment) {
+  if (!comment) {
+    return { displayName: "회원", showRoleBadge: false, roleBadgeText: "", isAdminRole: false };
+  }
+
+  const rawRole = String(comment.authorRole || "").trim();
+  const fallbackBadge = comment.authorRoleLabel || (rawRole && rawRole.toUpperCase() !== "U" ? rawRole : "");
+  return resolveAuthorDisplayCommon(comment, fallbackBadge);
+}
+
+/**
+ * 목록 내 고유 작성자 UID별로 users 컬렉션에서 회원 등급(role)을 일괄 조회해 메모리 캐시에 동기화
+ * - 이미 메모리 캐시에 존재하는 UID는 재조회하지 않아 불필요한 Firestore 읽기를 차단합니다.
+ * @param {Array<Object>} items - authorUid 속성을 포함한 게시글 또는 댓글 객체 배열
+ */
+async function ensureAuthorsRolesCached(items) {
+  if (!Array.isArray(items) || items.length === 0) return;
+
+  const missingUids = Array.from(new Set(
+    items
+      .map(item => item && item.authorUid)
+      .filter(uid => typeof uid === "string" && uid.trim() !== "" && !authorProfileRoleCache.has(uid))
+  ));
+
+  if (missingUids.length > 0) {
+    await Promise.all(missingUids.map(async (uid) => {
+      try {
+        const userSnap = await getDoc(doc(db, "users", uid));
+        if (userSnap.exists()) {
+          const uData = userSnap.data();
+          authorProfileRoleCache.set(uid, String(uData.role || "").trim().toLowerCase());
+        } else {
+          authorProfileRoleCache.set(uid, "");
+        }
+      } catch (e) {
+        authorProfileRoleCache.set(uid, "");
+      }
+    }));
+  }
+}
+
+/**
+ * 불러온 게시글 목록의 고유 작성자 UID별로 users 컬렉션에서 회원 등급(role)을 일괄 조회해 동기화
+ * @param {Array<Object>} posts - 게시글 객체 배열
+ */
+async function syncPostAuthorsRoles(posts) {
+  if (!Array.isArray(posts) || posts.length === 0) return;
+
+  await ensureAuthorsRolesCached(posts);
+
+  posts.forEach((post) => {
+    const resolvedUidRole = post.authorUid ? (authorProfileRoleCache.get(post.authorUid) || "") : "";
+    post.authorRoleKey = resolvedUidRole || post.savedAuthorRole || "";
+  });
+}
 
 // 기본 6대 커뮤니티 카테고리 정의 - readPermission(열람 권한), writeRoles(글쓰기 허용 등급 배열), description(주의 및 설명)
 const DEFAULT_CATEGORIES = [
@@ -73,7 +239,68 @@ function saveEditorSelection() {
 }
 
 /**
- * 네이버 카페 스마트 에디터 스타일 - 커서 위치에 대형 사진 즉시 자동 삽입 모듈]
+ * 에디터 본문 내 인라인 이미지 박스(.editor-inline-image-box)에 마우스 호버 전용 삭제(X) 버튼을 보장하는 헬퍼
+ * - 신규 삽입 시뿐만 아니라 기존 글 수정(editPost) 진입 시에도 모든 본문 이미지가 동일하게 호버 삭제되도록 보정합니다.
+ * @param {HTMLElement} editor - 글쓰기/수정 본문 contenteditable 에디터 요소
+ */
+function ensureEditorInlineImageControls(editor) {
+  if (!editor) return;
+
+  editor.querySelectorAll(".editor-inline-image-wrap").forEach((wrap) => {
+    const imgEl = wrap.querySelector("img");
+    if (!imgEl) return;
+
+    // 이미지가 래퍼의 직계 자식이면 내부 박스(.editor-inline-image-box)로 감싸 우측 상단 버튼 위치를 이미지 영역에 맞춤
+    let boxEl = wrap.querySelector(".editor-inline-image-box");
+    if (!boxEl) {
+      const candidateBox = imgEl.parentElement;
+      if (candidateBox && candidateBox !== wrap && candidateBox.tagName === "DIV") {
+        candidateBox.classList.add("editor-inline-image-box");
+        boxEl = candidateBox;
+      } else {
+        boxEl = document.createElement("div");
+        boxEl.className = "editor-inline-image-box";
+        imgEl.parentNode.insertBefore(boxEl, imgEl);
+        boxEl.appendChild(imgEl);
+      }
+    }
+
+    // 기존 잔여 버튼 중 호버 클래스가 없는 버튼이 있다면 정리 후 단일 호버 전용 버튼 유지
+    boxEl.querySelectorAll('button[title="사진 삭제"]').forEach((legacyBtn) => {
+      if (!legacyBtn.classList.contains("btn-inline-img-remove")) {
+        legacyBtn.remove();
+      }
+    });
+
+    if (!boxEl.querySelector(".btn-inline-img-remove")) {
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn-inline-img-remove";
+      removeBtn.title = "사진 삭제";
+      removeBtn.setAttribute("aria-label", "사진 삭제");
+      removeBtn.textContent = "✕";
+      boxEl.appendChild(removeBtn);
+    }
+  });
+}
+
+/**
+ * DB 저장용 에디터 본문 HTML에서 편집기 전용 이미지 삭제(X) 버튼을 제거해 반환하는 헬퍼
+ * - 실제 화면의 에디터 DOM은 건드리지 않고 복제본에서만 버튼을 제거해 저장 실패 시에도 편집 상태를 유지합니다.
+ * @param {HTMLElement} editor - 글쓰기/수정 본문 contenteditable 에디터 요소
+ * @returns {string} 삭제 버튼이 제거된 순수 본문 HTML
+ */
+function getCleanEditorContentHtml(editor) {
+  if (!editor) return "";
+  const cloned = editor.cloneNode(true);
+  cloned.querySelectorAll('.btn-inline-img-remove, button[title="사진 삭제"], .editor-inline-image-wrap button').forEach((btn) => {
+    btn.remove();
+  });
+  return cloned.innerHTML;
+}
+
+/**
+ * 네이버 카페 스마트 에디터 스타일 - 커서 위치에 대형 사진 즉시 자동 삽입 모듈
  */
 function insertImageAtCursor(imgDataUrl, fileName) {
   const editor = document.getElementById("write-content-editor");
@@ -88,9 +315,9 @@ function insertImageAtCursor(imgDataUrl, fileName) {
   imgWrap.style.textAlign = "center";
   imgWrap.style.userSelect = "none";
   imgWrap.innerHTML = `
-    <div style="position: relative; display: inline-block; max-width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid rgba(0, 243, 255, 0.4); box-shadow: 0 10px 30px rgba(0,0,0,0.5); background: rgba(10, 15, 30, 0.95);">
+    <div class="editor-inline-image-box">
       <img src="${escapeHtml(sanitizeUrl(imgDataUrl, ''))}" style="max-width: 100%; max-height: 600px; object-fit: contain; display: block;" alt="${escapeHtml(fileName)}">
-      <button type="button" onclick="this.closest('.editor-inline-image-wrap').remove()" title="사진 삭제" style="position: absolute; top: 8px; right: 8px; background: rgba(239, 68, 68, 0.9); color: #ffffff; border: none; border-radius: 50%; width: 26px; height: 26px; font-weight: 700; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.4);">✕</button>
+      <button type="button" class="btn-inline-img-remove" title="사진 삭제" aria-label="사진 삭제">✕</button>
     </div>
   `;
 
@@ -269,6 +496,21 @@ function initCommunityPage() {
       // 사용자 등급 확정 후 글쓰기 버튼 가시성 및 글쓰기 카테고리 드롭다운 즉시 동기화
       updateWriteButtonVisibility();
       renderWriteBoardSelect();
+
+      // 로그인 상태에서는 Firestore roles 컬렉션의 최신 등급명을 동기화해 게시판 및 댓글 작성자 등급 표시에 반영
+      loadAvailableRoles().then(() => {
+        if (window.combinedPosts && window.combinedPosts.length > 0) {
+          renderCommunityTable();
+        }
+        const detailSection = document.getElementById("cafe-post-detail-section");
+        if (detailSection && detailSection.style.display !== "none" && detailSection.dataset.currentPostIndex !== undefined) {
+          const activeIdx = Number(detailSection.dataset.currentPostIndex);
+          const activePost = window.combinedPosts ? window.combinedPosts[activeIdx] : null;
+          if (activePost) {
+            renderCommentForm(activePost.id || "", activeIdx);
+          }
+        }
+      });
     } else {
       // 비로그인 방문자일 때 프로필 카드 안내 처리 및 설정 버튼 숨김
       window.currentUserUid = "";
@@ -398,6 +640,8 @@ async function fetchCommunityPosts() {
           files: safeFiles,
           isNew: isWithinOneWeek,
           authorName: data.authorName || "회원",
+          savedAuthorRole: typeof data.authorRole === "string" ? data.authorRole.trim().toLowerCase() : "",
+          authorRoleKey: typeof data.authorRole === "string" ? data.authorRole.trim().toLowerCase() : "",
           authorRole: "U",
           date: formattedDate,
           views: data.views ? String(data.views) : "1",
@@ -416,6 +660,9 @@ async function fetchCommunityPosts() {
   fetched.forEach((item, idx) => {
     item.no = fetched.length - idx;
   });
+
+  // 기존 DB 게시글의 작성자 UID를 바탕으로 최신 회원 등급을 동기화(실명 노출 방지 및 3대 관리자 등급명 치환)
+  await syncPostAuthorsRoles(fetched);
 
   window.rawFirestorePosts = fetched;
   window.combinedPosts = [...fetched];
@@ -451,7 +698,8 @@ function renderCommunityTable() {
 
     if (keywordFilter) {
       const titleMatch = post.title.toLowerCase().includes(keywordFilter);
-      const authorMatch = post.authorName.toLowerCase().includes(keywordFilter);
+      // 관리자 등급 게시글은 화면에 표기되는 등급명 기준으로 작성자 검색을 매칭해 실명 역검색을 방지
+      const authorMatch = resolvePostAuthorDisplay(post).displayName.toLowerCase().includes(keywordFilter);
       const contentMatch = (post.content || "").toLowerCase().includes(keywordFilter);
       if (targetFilter === "title" && !titleMatch) return false;
       if (targetFilter === "author" && !authorMatch) return false;
@@ -562,6 +810,12 @@ function renderCommunityTable() {
       isLastNotice ? 'cafe-tr-notice-last' : ''
     ].filter(Boolean).join(' ');
 
+    // 3가지 관리자 등급(최고 관리자, 일반 관리자, 관리자)이면 실명 대신 등급명만 표시
+    const authorInfo = resolvePostAuthorDisplay(post);
+    const authorRoleBadgeHtml = authorInfo.showRoleBadge
+      ? `<span class="cafe-author-role">${escapeHtml(authorInfo.roleBadgeText)}</span>`
+      : "";
+
     return `
       <tr class="${rowClasses}">
         <!-- 글 번호 컬럼 (공지는 '공지' 뱃지, 일반글은 순수 번호) -->
@@ -583,8 +837,8 @@ function renderCommunityTable() {
           <!-- 모바일 전용 메타 정보 영역 -->
           <div class="cafe-mobile-meta">
             <span class="meta-author">
-              ${escapeHtml(post.authorName)}
-              <span class="cafe-author-role">${post.authorRole || "U"}</span>
+              ${escapeHtml(authorInfo.displayName)}
+              ${authorRoleBadgeHtml}
             </span>
             <span class="meta-divider">·</span>
             <span class="meta-date">${post.date}</span>
@@ -596,8 +850,8 @@ function renderCommunityTable() {
         <!-- 데스크톱 작성자 컬럼 -->
         <td class="cafe-col-author">
           <div class="cafe-author-box">
-            <span>${escapeHtml(post.authorName)}</span>
-            <span class="cafe-author-role">${post.authorRole || "U"}</span>
+            <span>${escapeHtml(authorInfo.displayName)}</span>
+            ${authorRoleBadgeHtml}
           </div>
         </td>
         
@@ -864,7 +1118,7 @@ function showCafeDetailSection(postIndex) {
         <div style="display: flex; align-items: center; gap: 0.6rem;">
           <img src="https://lh3.googleusercontent.com/a/default-user=s96-c" style="width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(0,243,255,0.4);" alt="Avatar">
           <div>
-            <strong style="color: #e2e8f0;">${escapeHtml(post.authorName)}</strong>
+            <strong style="color: #e2e8f0;">${escapeHtml(resolvePostAuthorDisplay(post).displayName)}</strong>
             <span style="font-size: 0.75rem; color: #00f3ff; margin-left: 0.3rem;">[작성자]</span>
           </div>
         </div>
@@ -1071,6 +1325,9 @@ async function loadPostComments(postId, postIndex) {
     return;
   }
 
+  // 기존 댓글 작성자의 최신 회원 등급을 캐시와 동기화해 관리자 실명 노출을 차단
+  await ensureAuthorsRolesCached(comments);
+
   window.currentLoadedComments = comments;
 
   // 부모 댓글과 대댓글(답글) 구조 분리 및 다중 뎁스 연속 답글 지원
@@ -1086,12 +1343,13 @@ async function loadPostComments(postId, postIndex) {
   // 무한 계층 지원을 위한 다크 테마 전용 5대 순환 컬러 팔레트
   const THREAD_COLORS = ["#00f3ff", "#c084fc", "#34d399", "#fbbf24", "#fb923c"];
 
-  // 재귀적으로 모든 하위 답글을 계층별 깊이(depth)와 색상, 부모 작성자 멘션을 매핑하여 렌더링하는 헬퍼 함수
+  // 재귀적으로 모든 하위 답글을 계층별 깊이(depth)와 색상, 해석된 부모 표시명을 매핑하여 렌더링하는 헬퍼 함수
   function renderThread(comment, depth = 0, parentAuthor = null) {
-    let threadHtml = renderSingleCommentHtml(comment, depth, postId, postIndex, currentUid, currentUserName, isAllowedAdmin, parentAuthor, THREAD_COLORS);
+    const resolvedAuthorInfo = resolveCommentAuthorDisplay(comment);
+    let threadHtml = renderSingleCommentHtml(comment, depth, postId, postIndex, currentUid, currentUserName, isAllowedAdmin, parentAuthor, THREAD_COLORS, resolvedAuthorInfo);
     const childList = childrenMap[comment.id] || [];
     childList.forEach(child => {
-      threadHtml += renderThread(child, depth + 1, comment.authorName);
+      threadHtml += renderThread(child, depth + 1, resolvedAuthorInfo.displayName);
     });
     return threadHtml;
   }
@@ -1110,13 +1368,25 @@ window.loadPostComments = loadPostComments;
 /**
  * 단일 댓글 / 대댓글 계층형 시각화 HTML 렌더링 헬퍼 함수]
  */
-function renderSingleCommentHtml(c, depth, postId, postIndex, currentUid, currentUserName, isAllowedAdmin, parentAuthor, THREAD_COLORS) {
+function renderSingleCommentHtml(c, depth, postId, postIndex, currentUid, currentUserName, isAllowedAdmin, parentAuthor, THREAD_COLORS, preResolvedAuthorInfo = null) {
   // 댓글 삭제 권한 역시 UID 기준으로만 확인하여 이름 중복 도용 방지
   const isCommentAuthor = Boolean(currentUid && c.authorUid && currentUid === c.authorUid);
   const canDelete = isCommentAuthor || isAllowedAdmin;
 
-  const roleBadge = c.authorRoleLabel ? `<span class="comment-role-badge">${escapeHtml(c.authorRoleLabel)}</span>` : (c.authorRole ? `<span class="comment-role-badge">${escapeHtml(c.authorRole)}</span>` : "");
-  const postAuthorBadge = (window.combinedPosts && window.combinedPosts[postIndex] && window.combinedPosts[postIndex].authorName === c.authorName)
+  // 3가지 관리자 등급(최고 관리자, 일반 관리자, 관리자)이면 실명 대신 등급명만 표시하고 우측 등급 배지는 생략
+  const authorInfo = preResolvedAuthorInfo || resolveCommentAuthorDisplay(c);
+  const roleBadge = (authorInfo.showRoleBadge && authorInfo.roleBadgeText)
+    ? `<span class="comment-role-badge">${escapeHtml(authorInfo.roleBadgeText)}</span>`
+    : "";
+  const currentPost = window.combinedPosts && window.combinedPosts[postIndex];
+  // 작성자 표기명이 관리자 등급명으로 치환된 경우에도 UID 일치를 우선 확인해 [작성자] 배지를 정확히 유지
+  const isPostAuthor = Boolean(
+    currentPost && (
+      (currentPost.authorUid && c.authorUid && currentPost.authorUid === c.authorUid) ||
+      (!currentPost.authorUid && currentPost.authorName === c.authorName)
+    )
+  );
+  const postAuthorBadge = isPostAuthor
     ? `<span class="comment-role-badge author">작성자</span>` : "";
 
   const defaultAvatar = "https://lh3.googleusercontent.com/a/default-user=s96-c";
@@ -1142,8 +1412,8 @@ function renderSingleCommentHtml(c, depth, postId, postIndex, currentUid, curren
   const marginRem = isReply ? Math.min(depth * 1.5, 5.0) : 0;
   const itemStyle = isReply ? `style="margin-left: ${marginRem}rem; border-left: 2.5px solid ${threadColor}; background: rgba(15, 23, 42, 0.45); border-radius: 0 10px 10px 0; padding-left: 1rem; margin-top: 0.5rem; margin-bottom: 0.5rem;"` : '';
 
-  // 2단계 이상 답글의 경우 누구의 말에 대한 답글인지 명확히 전달하는 멘션 뱃지
-  const targetAuthor = c.parentAuthorName || parentAuthor;
+  // 부모 댓글의 실시간 해석 표시명(parentAuthor)을 우선 사용하여 기존 관리자 대댓글에서도 실명이 노출되지 않도록 보정
+  const targetAuthor = parentAuthor || c.parentAuthorName;
   let mentionBadgeHtml = "";
   if (isReply && targetAuthor) {
     mentionBadgeHtml = `<span class="reply-mention-tag" style="display: inline-flex; align-items: center; background: rgba(255, 255, 255, 0.08); color: ${threadColor}; border: 1px solid ${threadColor}66; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; margin-right: 0.45rem;">@${escapeHtml(targetAuthor)}</span>`;
@@ -1162,7 +1432,7 @@ function renderSingleCommentHtml(c, depth, postId, postIndex, currentUid, curren
         <div class="comment-author-info">
           ${isReply ? `<span style="color: ${threadColor}; font-weight: 800; font-size: 0.95rem; margin-right: 0.25rem;">↳</span>` : ''}
           <img src="${avatar}" class="comment-avatar" alt="Avatar">
-          <span class="comment-author-name">${escapeHtml(c.authorName || '회원')}</span>
+          <span class="comment-author-name">${escapeHtml(authorInfo.displayName)}</span>
           ${postAuthorBadge}
           ${roleBadge}
         </div>
@@ -1175,7 +1445,7 @@ function renderSingleCommentHtml(c, depth, postId, postIndex, currentUid, curren
       </div>
       <!-- 대댓글 작성 폼 컨테이너 (토글 방식으로 오픈) -->
       <div class="cafe-reply-form-wrap" id="reply-form-wrap-${safeCommentId}" style="display: none; margin-top: 0.75rem;">
-        <textarea id="reply-input-${safeCommentId}" class="cafe-comment-textarea" placeholder="${isReply ? `@${escapeHtml(c.authorName || '회원')}님에게 답글을 남겨보세요.` : '답글을 남겨보세요.'}" style="min-height: 60px;"></textarea>
+        <textarea id="reply-input-${safeCommentId}" class="cafe-comment-textarea" placeholder="${isReply ? `@${escapeHtml(authorInfo.displayName)}님에게 답글을 남겨보세요.` : '답글을 남겨보세요.'}" style="min-height: 60px;"></textarea>
         <div class="cafe-comment-form-footer">
           <button type="button" class="btn-comment-action" onclick="window.toggleReplyForm('${safeCommentId}', '${safePostId}', ${postIndex})" style="color: #94a3b8;">취소</button>
           <button type="button" class="btn-comment-submit" onclick="window.submitPostComment('${safePostId}', ${postIndex}, '${safeCommentId}')" style="padding: 0.35rem 1rem; font-size: 0.82rem; background: ${isReply ? threadColor : '#00f3ff'}; color: #0a0f1e; border: none; font-weight: 700;">
@@ -1217,11 +1487,18 @@ function renderCommentForm(postId, postIndex) {
   const userAvatar = escapeHtml(sanitizeUrl(auth.currentUser && auth.currentUser.photoURL, defaultAvatar));
   const safePostId = escapeHtml(postId || "");
 
+  // 현재 로그인한 계정이 3가지 관리자 등급이면 이름 및 우측 등급 배지 대신 등급명만 단독 표기
+  const currentRoleKey = String(window.currentUserRole || "").trim().toLowerCase() || findAdminRoleKeyByText(currentUserBadge);
+  const adminLabel = getAdminRoleDisplayLabel(currentRoleKey);
+  const authorLineHtml = adminLabel
+    ? `<span>${escapeHtml(adminLabel)}</span>`
+    : `<span>${escapeHtml(currentUserName || '회원')}</span>
+      <span class="comment-role-badge">${escapeHtml(currentUserBadge || '일반회원')}</span>`;
+
   formBox.innerHTML = `
     <div class="comment-form-author-line">
       <img src="${userAvatar}" class="comment-avatar" alt="Avatar">
-      <span>${escapeHtml(currentUserName || '회원')}</span>
-      <span class="comment-role-badge">${escapeHtml(currentUserBadge || '일반회원')}</span>
+      ${authorLineHtml}
     </div>
     <textarea id="cafe-main-comment-input" class="cafe-comment-textarea" placeholder="댓글을 남겨보세요. 매너 있는 대화를 부탁드립니다."></textarea>
     <div class="cafe-comment-form-footer">
@@ -1270,16 +1547,23 @@ async function submitPostComment(postId, postIndex, parentId = null) {
   }
 
   const currentUid = auth.currentUser ? auth.currentUser.uid : (window.currentUserUid || "");
+  const authorRole = String(window.currentUserRole || "user").trim().toLowerCase();
+  const adminRoleLabel = getAdminRoleDisplayLabel(authorRole);
   const userAvatar = (auth.currentUser && auth.currentUser.photoURL) ? auth.currentUser.photoURL : "https://lh3.googleusercontent.com/a/default-user=s96-c";
   const now = new Date();
   const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}. ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-  // 대댓글 대상 부모 작성자명 추출
+  // 작성자 UID의 최신 등급을 메모리 캐시에도 즉시 반영해 방금 등록한 댓글이 즉각 일치되도록 보장
+  if (currentUid) {
+    authorProfileRoleCache.set(currentUid, authorRole);
+  }
+
+  // 대댓글 대상 부모 표시명 추출 (관리자 등급 부모 댓글은 실명 대신 등급명을 저장)
   let parentAuthorName = "";
   if (parentId && Array.isArray(window.currentLoadedComments)) {
     const parentComment = window.currentLoadedComments.find(c => c.id === parentId);
-    if (parentComment && parentComment.authorName) {
-      parentAuthorName = parentComment.authorName;
+    if (parentComment) {
+      parentAuthorName = resolveCommentAuthorDisplay(parentComment).displayName;
     }
   }
 
@@ -1288,8 +1572,8 @@ async function submitPostComment(postId, postIndex, parentId = null) {
     authorName: currentUserName || "회원",
     authorUid: currentUid,
     authorPhoto: userAvatar,
-    authorRole: window.currentUserRole || "U",
-    authorRoleLabel: currentUserBadge || "일반회원",
+    authorRole: authorRole,
+    authorRoleLabel: adminRoleLabel || currentUserBadge || "일반회원",
     parentId: parentId || null,
     parentAuthorName: parentAuthorName || null,
     createdAtMs: Date.now(),
@@ -1606,7 +1890,7 @@ window.editPost = function(postIndex) {
       if (post.photos && post.photos.length > 0) {
         editorHtml += post.photos.map(p => `
           <div class="editor-inline-image-wrap" contenteditable="false" style="margin: 1.25rem 0; text-align: center; user-select: none;">
-            <div style="position: relative; display: inline-block; max-width: 100%; border-radius: 12px; overflow: hidden; border: 1px solid rgba(0, 243, 255, 0.4); box-shadow: 0 8px 24px rgba(0,0,0,0.5); background: rgba(10, 15, 30, 0.9);">
+            <div class="editor-inline-image-box">
               <img src="${escapeHtml(sanitizeUrl(p.dataUrl, ''))}" style="max-width: 100%; max-height: 550px; object-fit: contain; display: block;" alt="${escapeHtml(p.name || '이미지')}">
             </div>
           </div>
@@ -1615,6 +1899,9 @@ window.editPost = function(postIndex) {
       }
       contentEditor.innerHTML = editorHtml;
     }
+
+    // 수정 화면에서도 모든 인라인 이미지에 마우스 호버 전용 삭제(X) 버튼이 동작하도록 보정
+    ensureEditorInlineImageControls(contentEditor);
   }
 
   window.attachedPhotos = post.photos ? [...post.photos] : [];
@@ -1681,7 +1968,8 @@ async function submitNewPost() {
   let prefix = prefixEl ? prefixEl.value : "일반";
   const title = titleEl ? titleEl.value.trim() : "";
   const content = editorEl && editorEl.innerText ? editorEl.innerText.trim() : (contentEl ? contentEl.value.trim() : "");
-  const contentHtml = editorEl ? editorEl.innerHTML : content.replace(/\n/g, "<br>");
+  // DB 저장 시에는 에디터 전용 삭제(X) 버튼을 제외한 순수 본문 HTML만 저장해 상세보기 노출을 차단
+  const contentHtml = editorEl ? getCleanEditorContentHtml(editorEl) : content.replace(/\n/g, "<br>");
   const tags = tagsEl ? tagsEl.value.trim() : "";
 
   // 관리자 공지 체크박스 체크 여부 또는 공지사항 카테고리 여부에 따라 공지 플래그 판별
@@ -1716,7 +2004,13 @@ async function submitNewPost() {
   const files = [...(window.attachedFiles || [])];
 
   const authorUid = currentUser ? currentUser.uid : (window.currentUserUid || "");
+  const authorRole = (window.currentUserRole || "user").toLowerCase();
   const isSecret = board === "resume";
+
+  // 작성자 UID의 최신 등급을 로컬 캐시에도 즉시 반영
+  if (authorUid) {
+    authorProfileRoleCache.set(authorUid, authorRole);
+  }
 
   // Cloud Firestore 단일 문서 1MB (1,048,576 bytes) 초과 차단 안전 가드
   const testPayload = { board, prefix, title, content, contentHtml, isSecret, tags, photos, files };
@@ -1730,6 +2024,7 @@ async function submitNewPost() {
     if (window.editingPostId && !window.editingPostId.startsWith("local-")) {
       await updateDoc(doc(db, "community_posts", window.editingPostId), {
         board, prefix, title, content, contentHtml, isSecret, tags, photos, files,
+        authorRole,
         isNotice: Boolean(isNotice)
       });
       window.editingPostId = null;
@@ -1737,7 +2032,7 @@ async function submitNewPost() {
     } else {
       await addDoc(collection(db, "community_posts"), {
         board, prefix, title, content, contentHtml, isSecret, authorUid, tags,
-        authorName, commentCount: 0, views: 1, dateStr,
+        authorName, authorRole, commentCount: 0, views: 1, dateStr,
         createdAt: serverTimestamp(), photos, files,
         isNotice: Boolean(isNotice)
       });
@@ -1822,6 +2117,22 @@ function initEventHandlers() {
     ["keyup", "mouseup", "focus", "click"].forEach(evtName => {
       contentEditor.addEventListener(evtName, saveEditorSelection);
     });
+
+    // 에디터 본문 내 인라인 이미지 호버 삭제(X) 버튼 클릭 이벤트 위임 (새 글 작성 및 수정 공용)
+    if (!contentEditor.dataset.inlineImgRemoveBound) {
+      contentEditor.dataset.inlineImgRemoveBound = "1";
+      contentEditor.addEventListener("click", (e) => {
+        const removeBtn = e.target.closest(".btn-inline-img-remove");
+        if (!removeBtn) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = removeBtn.closest(".editor-inline-image-wrap") || removeBtn.closest(".editor-inline-image-box");
+        if (wrap) {
+          wrap.remove();
+        }
+      });
+    }
   }
 
   const photoInput = document.getElementById("write-photo-input");
@@ -1908,9 +2219,9 @@ function renderPhotoPreviews() {
     return;
   }
   grid.innerHTML = window.attachedPhotos.map((photo, idx) => `
-    <div style="position: relative; width: 80px; height: 80px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(0, 243, 255, 0.3); background: #0f172a;">
-      <img src="${escapeHtml(sanitizeUrl(photo.dataUrl, ''))}" style="width: 100%; height: 100%; object-fit: cover;">
-      <button type="button" onclick="window.removeAttachedPhoto(${idx})" style="position: absolute; top: 2px; right: 2px; background: rgba(239,68,68,0.9); color: white; border: none; border-radius: 50%; width: 20px; height: 20px; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+    <div class="photo-preview-thumb">
+      <img src="${escapeHtml(sanitizeUrl(photo.dataUrl, ''))}" style="width: 100%; height: 100%; object-fit: cover;" alt="${escapeHtml(photo.name || '첨부 사진')}">
+      <button type="button" class="btn-photo-preview-remove" onclick="window.removeAttachedPhoto(${idx})" title="사진 삭제" aria-label="사진 삭제">✕</button>
     </div>
   `).join("");
 }
