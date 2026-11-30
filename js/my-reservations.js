@@ -1,6 +1,6 @@
-import { db, auth } from "./firebase-db.js?v=261125_1";
-import { escapeHtml, formatFirestoreDate, formatInterpretationBadge } from "./common-utils.js?v=261125_1";
-import { LANG_LABELS } from "./lang-config.js?v=261125_1";
+import { db, auth } from "./firebase-db.js?v=261130_1";
+import { escapeHtml, formatFirestoreDate, formatInterpretationBadge } from "./common-utils.js?v=261130_1";
+import { LANG_LABELS } from "./lang-config.js?v=261130_1";
 import { 
   collection, 
   query, 

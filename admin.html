@@ -22,7 +22,7 @@
   <link rel="apple-touch-icon" href="/img/logo.png?v=260918_5">
 
   <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (CSS 파일 버전: v=261123_2) -->
-  <link rel="stylesheet" href="/css/style.css?v=261125_1">
+  <link rel="stylesheet" href="/css/style.css?v=261130_1">
 </head>
 
 <body>
@@ -60,7 +60,7 @@
           </li>
           <li class="nav-item"><a href="/index.html" class="nav-link">홈</a></li>
           <li class="nav-item"><a href="/about.html" class="nav-link">회사소개</a></li>
-          <li class="nav-item"><a href="/about.html#services" class="nav-link">제공 서비스</a></li>
+          <li class="nav-item"><a href="/companies.html" class="nav-link">기업정보</a></li>
           <!-- 전문통역 전용 페이지 링크로 올바르게 연결 -->
           <li class="nav-item"><a href="/interpreters.html" class="nav-link btn-nav-booking">전문통역</a></li>
           <li class="nav-item"><a href="/booking-lang.html" class="nav-link btn-nav-booking">진료 예약</a></li>
@@ -93,7 +93,7 @@
           <a href="/community.html" class="quick-icon-btn" title="커뮤니티">커뮤니티</a>
           <a href="/booking-lang.html" class="quick-icon-btn" title="진료 예약">진료 예약</a>
           <a href="/interpreters.html" class="quick-icon-btn" title="전문통역">전문통역</a>
-          <a href="/about.html#services" class="quick-icon-btn" title="제공 서비스">제공 서비스</a>
+          <a href="/companies.html" class="quick-icon-btn" title="기업정보">기업정보</a>
           <a href="/partners.html" class="quick-icon-btn" title="협력업체">협력업체</a>
           <a href="/about.html" class="quick-icon-btn" title="회사소개">회사소개</a>
           <a href="/my-reservations.html" id="quick-btn-my-reservations" class="quick-icon-btn" style="display: none;"
@@ -114,7 +114,7 @@
       </div>
     </nav>
     <!-- 공통 헤더 인증 캐시 즉시 반영 스크립트 -->
-    <script src="/js/header-init.js?v=261125_1"></script>
+    <script src="/js/header-init.js?v=261130_1"></script>
   </header>
 
   <!-- SPA 동적 뷰 스위처 엔진이 이 영역을 감지하여 1:1 교체함으로써 헤더 파괴 및 튐현상을 100% 방지하는 본문 컨테이너 -->
@@ -135,6 +135,8 @@
       <button id="tab-ads" class="tab-btn" style="display: none;">광고 배너 관리</button>
       <!-- 사용자 요청에 따라 광고 배너 관리 바로 오른쪽에 협력업체 CRUD 관리 탭 신설 -->
       <button id="tab-partners" class="tab-btn" style="display: none;">협력업체 관리</button>
+      <!-- 협력업체 관리 바로 오른쪽에 기업정보 CRUD 관리 탭 신설 -->
+      <button id="tab-companies" class="tab-btn" style="display: none;">기업정보관리</button>
       <!-- 전문 의료 통역사(소속/프리랜서) CRUD 관리 탭 -->
       <button id="tab-interpreters" class="tab-btn" style="display: none;">전문통역 관리</button>
       <button id="tab-users" class="tab-btn" style="display: none;">등급,권한 관리</button>
@@ -335,6 +337,8 @@
                     <th>광고배너관리</th>
                     <!-- 사용자 요청에 따라 광고배너관리 바로 오른쪽에 협력업체관리 열 신설 -->
                     <th>협력업체관리</th>
+                    <!-- 협력업체관리 바로 오른쪽에 기업정보관리 권한 스위치 열 신설 -->
+                    <th>기업정보관리</th>
                     <th>등급권한관리</th>
                     <!-- 전문통역관리 권한 스위치 열을 등급권한관리 바로 오른쪽으로 추가 배치 -->
                     <th>전문통역관리</th>
@@ -349,7 +353,7 @@
                 </thead>
                 <tbody id="role-list">
                   <tr>
-                    <td colspan="14" class="table-loading">등급 데이터를 불러오는 중입니다...</td>
+                    <td colspan="15" class="table-loading">등급 데이터를 불러오는 중입니다...</td>
                   </tr>
                 </tbody>
               </table>
@@ -1230,6 +1234,122 @@
       </main>
     </div>
 
+    <!-- ==========================================================================
+         6-B. 기업정보관리 탭 콘텐츠 (광고 배너 관리와 동일한 CRUD 및 다중 사진 슬라이드 설정)
+         ========================================================================== -->
+    <div id="content-companies" class="admin-tab-content" style="display: none;">
+      <main class="admin-main">
+        <div style="display: flex; flex-direction: column; gap: 2rem; width: 100%;">
+          <!-- 기업정보 등록/수정 폼 영역 (상단) -->
+          <section class="clinic-form-section" style="max-width: 1200px; width: 100%;">
+            <h2 id="company-form-title">신규 기업정보 등록</h2>
+            <form id="company-manage-form" style="display: flex; flex-direction: column; gap: 0.85rem;">
+              <!-- 수정 모드 시 Firestore 문서 ID 저장용 숨김 필드 -->
+              <input type="hidden" id="company-edit-id">
+
+              <!-- 기업 이름 (카드 상단 강조 태그 위치) -->
+              <div class="form-group" style="display: flex; flex-direction: column; gap: 0.3rem;">
+                <label for="company-name" style="font-size: 0.85rem; font-weight: 700;">기업 이름</label>
+                <input type="text" id="company-name" required placeholder="예: (주)아이지파트너스, 세강병원 등"
+                  style="padding: 0.6rem; font-size: 0.9rem;">
+              </div>
+
+              <!-- 기업 한줄 소개 / 핵심 분야 (카드 제목 위치) -->
+              <div class="form-group" style="display: flex; flex-direction: column; gap: 0.3rem;">
+                <label for="company-subtitle" style="font-size: 0.85rem; font-weight: 700;">기업 핵심 소개 (제목)</label>
+                <input type="text" id="company-subtitle" required placeholder="예: 글로벌 헬스케어 및 다국어 의료 매칭 전문 기업"
+                  style="padding: 0.6rem; font-size: 0.9rem;">
+              </div>
+
+              <!-- 기업 상세 설명 -->
+              <div class="form-group" style="display: flex; flex-direction: column; gap: 0.3rem;">
+                <label for="company-desc" style="font-size: 0.85rem; font-weight: 700;">기업 상세 설명</label>
+                <textarea id="company-desc" rows="3" required placeholder="기업의 상세 소개 및 주요 사업 내용을 입력해 주세요."
+                  style="padding: 0.6rem; font-size: 0.9rem; line-height: 1.4; resize: none;"></textarea>
+              </div>
+
+              <!-- 이미지 슬라이드 전환 시간 (초) -->
+              <div class="form-group" style="display: flex; flex-direction: column; gap: 0.3rem;">
+                <label for="company-interval" style="font-size: 0.85rem; font-weight: 700;">슬라이드 사진 전환 시간 (초)</label>
+                <input type="number" id="company-interval" min="1" max="60" required value="4"
+                  placeholder="예: 4 (사진이 2장 이상일 때 4초 간격으로 순차 전환)" style="padding: 0.6rem; font-size: 0.9rem;">
+              </div>
+
+              <!-- 사진 이미지 URL 목록 (최소 1개 이상, 다중 추가 및 로컬 파일 업로드 압축 지원) -->
+              <div class="form-group" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                <label
+                  style="font-size: 0.85rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center;">
+                  <span>사진 이미지 URL 목록 (최소 1개)</span>
+                  <button type="button" id="btn-add-company-url" class="btn btn-secondary"
+                    style="font-size: 0.75rem; padding: 0.25rem 0.6rem; min-width: auto;">+ 추가</button>
+                </label>
+                <div id="company-urls-container"
+                  style="display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 0.75rem; width: 100%;">
+                  <!-- 기본 1행 제공 및 JS를 통한 동적 행 추가/삭제 제어 -->
+                  <div class="company-url-row" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; background: rgba(255, 255, 255, 0.02); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.05); width: 100%;">
+                    <div class="company-thumbnail-container" style="width: 48px; height: 48px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                      <img class="company-thumbnail-img" src="" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+                      <span class="company-thumbnail-placeholder" style="font-size: 0.65rem; color: rgba(255,255,255,0.3); display: block;">No Img</span>
+                    </div>
+                    <input type="text" class="company-image-url" required placeholder="웹 이미지 주소(URL) 또는 우측 파일 업로드 이용"
+                      style="padding: 0.6rem; font-size: 0.85rem; flex-grow: 1; min-width: 180px;">
+                    <div style="display: flex; gap: 0.35rem; align-items: center;">
+                      <label class="btn btn-secondary"
+                        style="font-size: 0.75rem; padding: 0.6rem 0.8rem; min-width: auto; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;">
+                        📁 파일 선택
+                        <input type="file" class="company-file-input" accept="image/*" style="display: none;">
+                      </label>
+                      <button type="button" class="btn btn-secondary btn-remove-company-url"
+                        style="font-size: 0.75rem; padding: 0.6rem; min-width: auto; background: rgba(244, 63, 94, 0.1); color: #fda4af; border-color: rgba(244,63,94,0.3);">&times;</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 수정 취소 / 등록·수정 완료 액션 버튼 -->
+              <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem; width: 100%;">
+                <button type="button" id="btn-cancel-company-edit" class="btn btn-secondary"
+                  style="flex: 1; display: none; padding: 0.5rem 0.75rem; font-size: 0.85rem; height: 38px; min-width: auto; line-height: 1.4;">수정
+                  취소</button>
+                <button type="submit" id="btn-submit-company" class="btn btn-primary"
+                  style="flex: 1; padding: 0.5rem 0.75rem; font-size: 0.85rem; height: 38px; min-width: auto; line-height: 1.4;">기업정보
+                  등록하기</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- 등록된 기업정보 현황 테이블 (하단) -->
+          <section class="clinic-list-section" style="width: 100%;">
+            <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap;">
+              <h2 style="margin-bottom: 0;">등록된 기업정보 현황</h2>
+              <span style="font-size: 0.8rem; color: #94a3b8; background: rgba(255, 255, 255, 0.05); padding: 0.2rem 0.6rem; border-radius: 6px; border: 1px dashed rgba(0, 243, 255, 0.3);">
+                💡 마우스로 행을 드래그하여 순서를 편하게 변경할 수 있습니다
+              </span>
+            </div>
+            <div class="table-responsive">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th style="width: 75px; text-align: center;">순서</th>
+                    <th>기업 이름</th>
+                    <th>기업 핵심 소개</th>
+                    <th>사진 수</th>
+                    <th>슬라이드 주기</th>
+                    <th>관리</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-company-list">
+                  <tr>
+                    <td colspan="6" class="table-loading">기업정보 데이터를 불러오는 중입니다...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
     <!-- 전문 통역 관리 탭 콘텐츠 (소속/프리랜서 통역사 CRUD - 100% Full-Width 적용) -->
     <div id="content-interpreters" class="admin-tab-content admin-users-full-layout" style="display: none;">
       <main class="admin-main" style="max-width: 100%; width: 100%; padding: 0;">
@@ -1409,9 +1529,9 @@
   </div>
 
   <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (모듈 JS 파일 버전: v=261123_2) -->
-  <script type="module" src="/js/navigation.js?v=261125_1"></script>
-  <script type="module" src="/js/admin.js?v=261125_1"></script>
-  <script type="module" src="/js/auth.js?v=261125_1"></script>
+  <script type="module" src="/js/navigation.js?v=261130_1"></script>
+  <script type="module" src="/js/admin.js?v=261130_1"></script>
+  <script type="module" src="/js/auth.js?v=261130_1"></script>
 </body>
 
 </html>

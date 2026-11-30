@@ -1,4 +1,4 @@
-import { db, auth } from "./firebase-db.js?v=261125_1";
+import { db, auth } from "./firebase-db.js?v=261130_1";
 // 15개국어 및 권한 공통 기준 데이터 모듈 임포트
 import {
   LANG_LIST,
@@ -8,7 +8,7 @@ import {
   normalizeUserLangKey,
   DEFAULT_AVAILABLE_ROLES,
   buildRolePermissions
-} from "./lang-config.js?v=261125_1";
+} from "./lang-config.js?v=261130_1";
 // 공통 보안 이스케이프, 이미지 압축, 페이지네이션, 드래그 정렬, 솔라피 헤더 모듈 임포트
 import {
   escapeHtml,
@@ -19,9 +19,9 @@ import {
   initTableDragReorder,
   createSolapiAuthHeader,
   formatInterpretationBadge
-} from "./common-utils.js?v=261125_1";
+} from "./common-utils.js?v=261130_1";
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
-import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261125_1";
+import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261130_1";
 import { 
   collection, 
   query, 
@@ -211,6 +211,8 @@ function initPage() {
   const tabAds = document.getElementById("tab-ads");
   // 협력업체 CRUD 관리 탭 버튼 및 패널 요소 캐싱
   const tabPartners = document.getElementById("tab-partners");
+  // 기업정보 CRUD 관리 탭 버튼 및 패널 요소 캐싱
+  const tabCompanies = document.getElementById("tab-companies");
   // 전문 의료 통역 관리 탭 버튼 및 콘텐츠 패널 요소 캐싱
   const tabInterpreters = document.getElementById("tab-interpreters");
   // 가입 회원 대상 문자발송 전용 탭 버튼 및 콘텐츠 패널 요소 캐싱
@@ -219,6 +221,7 @@ function initPage() {
   const contentUsers = document.getElementById("content-users");
   const contentAds = document.getElementById("content-ads");
   const contentPartners = document.getElementById("content-partners");
+  const contentCompanies = document.getElementById("content-companies");
   const contentInterpreters = document.getElementById("content-interpreters");
   const contentSms = document.getElementById("content-sms");
 
@@ -888,6 +891,11 @@ function initPage() {
     if (tabPartners) {
       tabPartners.style.display = (permissions.hasPartners || isSuper) ? "inline-block" : "none";
     }
+    // 기업정보관리 탭 권한 노출 제어 (hasCompanies 권한 또는 최고관리자 권한)
+    const tabCompaniesEl = document.getElementById("tab-companies");
+    if (tabCompaniesEl) {
+      tabCompaniesEl.style.display = (permissions.hasCompanies || isSuper) ? "inline-block" : "none";
+    }
     // 전문통역 관리 탭 권한 노출 제어 (hasInterpreters 권한 또는 최고관리자 권한)
     if (tabInterpreters) {
       tabInterpreters.style.display = (permissions.hasInterpreters || isSuper) ? "inline-block" : "none";
@@ -901,6 +909,8 @@ function initPage() {
       } else if (activeTab.id === "tab-ads" && !permissions.hasAds) {
         if (tabReservations) tabReservations.click();
       } else if (activeTab.id === "tab-partners" && !permissions.hasPartners) {
+        if (tabReservations) tabReservations.click();
+      } else if (activeTab.id === "tab-companies" && !permissions.hasCompanies) {
         if (tabReservations) tabReservations.click();
       } else if (activeTab.id === "tab-interpreters" && !permissions.hasInterpreters) {
         if (tabReservations) tabReservations.click();
@@ -1031,6 +1041,8 @@ function initPage() {
             tabAds.click();
           } else if (tabPartners && tabPartners.style.display !== "none") {
             tabPartners.click();
+          } else if (tabCompanies && tabCompanies.style.display !== "none") {
+            tabCompanies.click();
           } else if (tabInterpreters && tabInterpreters.style.display !== "none") {
             tabInterpreters.click();
           } else if (permissions.hasRoles && tabUsers) {
@@ -1118,8 +1130,8 @@ function initPage() {
   // 탭 전환 시 메뉴 영역 랙 및 깜빡임(Layout Shift)을 방지하는 통합 탭 스위칭 헬퍼 함수
   function switchTabSeamlessly(activeBtn, activeContent, tabStorageKey, fetchCallback) {
     // 1. 모든 탭 버튼 및 패널 스위칭 처리 (메뉴는 고정되고 내용만 즉각 변경됨)
-    const tabs = [tabReservations, tabClinics, tabUsers, tabPermissions, tabSms, tabAds, tabPartners, tabInterpreters];
-    const contents = [contentReservations, contentClinics, contentUsers, contentPermissions, contentSms, contentAds, contentPartners, contentInterpreters];
+    const tabs = [tabReservations, tabClinics, tabUsers, tabPermissions, tabSms, tabAds, tabPartners, tabCompanies, tabInterpreters];
+    const contents = [contentReservations, contentClinics, contentUsers, contentPermissions, contentSms, contentAds, contentPartners, contentCompanies, contentInterpreters];
 
     tabs.forEach(t => { if (t) t.classList.remove("active"); });
     contents.forEach(c => { if (c) c.style.display = "none"; });
@@ -1210,6 +1222,15 @@ function initPage() {
       tabPartners.addEventListener("click", () => {
         switchTabSeamlessly(tabPartners, contentPartners, "tab-partners", () => {
           loadAdminPartners();
+        });
+      });
+    }
+
+    // 기업정보관리 탭 클릭 시 스위칭 및 목록 로드
+    if (tabCompanies) {
+      tabCompanies.addEventListener("click", () => {
+        switchTabSeamlessly(tabCompanies, contentCompanies, "tab-companies", () => {
+          loadCompanies();
         });
       });
     }
@@ -1329,7 +1350,7 @@ function initPage() {
         let needsMigration = snap.empty;
         if (!snap.empty) {
           const superAdminSnap = await getDoc(doc(db, "roles", "super_admin"));
-          if (!superAdminSnap.exists() || superAdminSnap.data().isAdmin === undefined || superAdminSnap.data().hasAds === undefined || superAdminSnap.data().hasPartners === undefined || superAdminSnap.data().hasSms === undefined || superAdminSnap.data().hasCommunitySettings === undefined) {
+          if (!superAdminSnap.exists() || superAdminSnap.data().isAdmin === undefined || superAdminSnap.data().hasAds === undefined || superAdminSnap.data().hasPartners === undefined || superAdminSnap.data().hasCompanies === undefined || superAdminSnap.data().hasSms === undefined || superAdminSnap.data().hasCommunitySettings === undefined) {
             needsMigration = true;
           }
         }
@@ -1353,6 +1374,7 @@ function initPage() {
                 hasSms: r.hasSms,
                 hasAds: r.hasAds,
                 hasPartners: r.hasPartners,
+                hasCompanies: r.hasCompanies,
                 hasInterpreters: r.hasInterpreters,
                 hasCommunitySettings: r.hasCommunitySettings,
                 createdAt: new Date().toISOString()
@@ -1369,6 +1391,7 @@ function initPage() {
                 hasSms: existingData.hasSms !== undefined ? existingData.hasSms : (r.hasSms || false),
                 hasAds: existingData.hasAds !== undefined ? existingData.hasAds : r.hasAds,
                 hasPartners: existingData.hasPartners !== undefined ? existingData.hasPartners : (r.hasPartners || false),
+                hasCompanies: existingData.hasCompanies !== undefined ? existingData.hasCompanies : (r.hasCompanies || false),
                 hasInterpreters: existingData.hasInterpreters !== undefined ? existingData.hasInterpreters : (r.hasInterpreters || false),
                 hasCommunitySettings: existingData.hasCommunitySettings !== undefined ? existingData.hasCommunitySettings : (r.hasCommunitySettings || false)
               });
@@ -1436,6 +1459,8 @@ function initPage() {
             <td>${makeToggleHTML(roleKey, "hasAds", roleData.hasAds, false)}</td>
             <!-- 사용자 요청 - 광고배너관리 바로 오른쪽에 협력업체관리 권한 컬럼 스위치 신설 -->
             <td>${makeToggleHTML(roleKey, "hasPartners", roleData.hasPartners !== undefined ? roleData.hasPartners : (roleData.hasAds || lockAdmin), false)}</td>
+            <!-- 협력업체관리 바로 오른쪽에 기업정보관리 권한 컬럼 스위치 신설 -->
+            <td>${makeToggleHTML(roleKey, "hasCompanies", roleData.hasCompanies !== undefined ? roleData.hasCompanies : lockAdmin, false)}</td>
             <!-- 등급권한관리 권한 컬럼 스위치 -->
             <td>${makeToggleHTML(roleKey, "hasRoles", roleData.hasRoles, lockAdmin)}</td>
             <!-- 전문통역관리 권한 컬럼 스위치 (헤더와 1:1 일치 복원) -->
@@ -2205,6 +2230,7 @@ function initPage() {
           hasClinics: false,
           hasAds: false,
           hasPartners: false,
+          hasCompanies: false,
           hasRoles: false,
           hasInterpreters: false,
           hasPermissions: false,
@@ -5075,6 +5101,442 @@ function initPage() {
 
   // 탭 클릭 시 리소스 전역 로드 연동을 위해 window 스코프 배포
   window.loadAds = loadAds;
+
+  // ==========================================================================
+  // 기업정보관리(companies 컬렉션) CRUD 및 다중 이미지 슬라이드·드래그 순서 변경 로직
+  // ==========================================================================
+  const companyManageForm = document.getElementById("company-manage-form");
+  const companyUrlsContainer = document.getElementById("company-urls-container");
+  const btnAddCompanyUrl = document.getElementById("btn-add-company-url");
+  const adminCompanyList = document.getElementById("admin-company-list");
+  const companyEditId = document.getElementById("company-edit-id");
+  const companyFormTitle = document.getElementById("company-form-title");
+  const btnCancelCompanyEdit = document.getElementById("btn-cancel-company-edit");
+  const btnSubmitCompany = document.getElementById("btn-submit-company");
+
+  // 기업정보 페이지 SWR 로컬 캐시 무효화 헬퍼 함수
+  const invalidateCompaniesCache = () => {
+    try {
+      localStorage.removeItem("cached_companies_data");
+    } catch (e) {
+      console.warn("기업정보 캐시 무효화 경고:", e);
+    }
+  };
+
+  // 기업정보 폼의 이미지 URL 행 생성 헬퍼 함수 (파일 업로드 + 48x48 실시간 썸네일 미리보기 포함)
+  const createCompanyUrlRow = (urlValue = "") => {
+    const row = document.createElement("div");
+    row.className = "company-url-row";
+    row.style.display = "flex";
+    row.style.gap = "0.75rem";
+    row.style.alignItems = "center";
+    row.style.flexWrap = "wrap";
+    row.style.background = "rgba(255, 255, 255, 0.02)";
+    row.style.padding = "8px 12px";
+    row.style.borderRadius = "8px";
+    row.style.border = "1px solid rgba(255, 255, 255, 0.05)";
+    row.style.width = "100%";
+
+    const safeUrlValue = escapeHtml(sanitizeUrl(urlValue, ""));
+    const hasImage = urlValue.trim() !== "";
+    const imgDisplay = hasImage ? "block" : "none";
+
+    row.innerHTML = `
+      <div class="company-thumbnail-container" style="width: 48px; height: 48px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <img class="company-thumbnail-img" src="${safeUrlValue}" style="width: 100%; height: 100%; object-fit: cover; display: ${imgDisplay};">
+        <span class="company-thumbnail-placeholder" style="font-size: 0.65rem; color: rgba(255,255,255,0.3); display: ${hasImage ? "none" : "block"};">No Img</span>
+      </div>
+      <input type="text" class="company-image-url" required value="${escapeHtml(urlValue)}" placeholder="웹 이미지 주소(URL) 또는 우측 파일 업로드 이용" style="padding: 0.6rem; font-size: 0.85rem; flex-grow: 1; min-width: 180px;">
+      <div style="display: flex; gap: 0.35rem; align-items: center;">
+        <label class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.6rem 0.8rem; min-width: auto; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;">
+          📁 파일 선택
+          <input type="file" class="company-file-input" accept="image/*" style="display: none;">
+        </label>
+        <button type="button" class="btn btn-secondary btn-remove-company-url" style="font-size: 0.75rem; padding: 0.6rem; min-width: auto; background: rgba(244, 63, 94, 0.1); color: #fda4af; border-color: rgba(244,63,94,0.3);">&times;</button>
+      </div>
+    `;
+
+    // URL 입력값 변경 시 실시간 썸네일 미리보기 동기화
+    const urlInput = row.querySelector(".company-image-url");
+    const thumbnailImg = row.querySelector(".company-thumbnail-img");
+    const placeholder = row.querySelector(".company-thumbnail-placeholder");
+
+    const updatePreview = () => {
+      const val = urlInput.value.trim();
+      if (val) {
+        thumbnailImg.src = val;
+        thumbnailImg.style.display = "block";
+        placeholder.style.display = "none";
+      } else {
+        thumbnailImg.src = "";
+        thumbnailImg.style.display = "none";
+        placeholder.style.display = "block";
+      }
+    };
+
+    urlInput.addEventListener("input", updatePreview);
+    urlInput.addEventListener("change", updatePreview);
+
+    return row;
+  };
+
+  // 기업정보 이미지 URL 행 추가 버튼 이벤트
+  if (btnAddCompanyUrl && companyUrlsContainer) {
+    btnAddCompanyUrl.addEventListener("click", () => {
+      companyUrlsContainer.appendChild(createCompanyUrlRow());
+    });
+  }
+
+  // 기업정보 이미지 URL 행 삭제·실시간 미리보기·파일 압축 업로드 이벤트 위임
+  if (companyUrlsContainer) {
+    // 1) 초기 정적 행의 URL 입력 미리보기 이벤트 바인딩
+    companyUrlsContainer.addEventListener("input", (e) => {
+      if (e.target.classList.contains("company-image-url")) {
+        const row = e.target.closest(".company-url-row");
+        const thumbnailImg = row ? row.querySelector(".company-thumbnail-img") : null;
+        const placeholder = row ? row.querySelector(".company-thumbnail-placeholder") : null;
+        const val = e.target.value.trim();
+        if (thumbnailImg && placeholder) {
+          if (val) {
+            thumbnailImg.src = val;
+            thumbnailImg.style.display = "block";
+            placeholder.style.display = "none";
+          } else {
+            thumbnailImg.src = "";
+            thumbnailImg.style.display = "none";
+            placeholder.style.display = "block";
+          }
+        }
+      }
+    });
+
+    // 2) 행 삭제 버튼 클릭 처리 (최소 1개 유지)
+    companyUrlsContainer.addEventListener("click", (e) => {
+      if (e.target.classList.contains("btn-remove-company-url")) {
+        const rows = companyUrlsContainer.querySelectorAll(".company-url-row");
+        if (rows.length <= 1) {
+          alert("기업정보 카드 슬라이드를 위해 최소 1개 이상의 이미지 주소가 필요합니다.");
+          return;
+        }
+        e.target.closest(".company-url-row").remove();
+      }
+    });
+
+    // 3) 로컬 이미지 파일 선택 시 압축 후 Base64 데이터 URL로 자동 변환
+    companyUrlsContainer.addEventListener("change", async (e) => {
+      if (e.target.classList.contains("company-file-input")) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const row = e.target.closest(".company-url-row");
+        const urlInput = row.querySelector(".company-image-url");
+        const labelNode = e.target.closest("label");
+
+        const originalLabel = labelNode.innerHTML;
+        labelNode.style.pointerEvents = "none";
+        labelNode.innerHTML = "⌛ 변환 중...";
+
+        try {
+          const compressedBase64 = await compressImage(file, 500);
+          urlInput.value = compressedBase64;
+
+          const thumbnailImg = row.querySelector(".company-thumbnail-img");
+          const placeholder = row.querySelector(".company-thumbnail-placeholder");
+          if (thumbnailImg && placeholder) {
+            thumbnailImg.src = compressedBase64;
+            thumbnailImg.style.display = "block";
+            placeholder.style.display = "none";
+          }
+        } catch (error) {
+          console.error("기업정보 이미지 압축 오류:", error);
+          alert("이미지 변환 도중 에러가 발생했습니다: " + error.message);
+        } finally {
+          labelNode.style.pointerEvents = "auto";
+          labelNode.innerHTML = originalLabel;
+        }
+      }
+    });
+  }
+
+  // 드래그 순서 변경 동기화를 위한 기업정보 메모리 캐시 배열
+  let currentLoadedCompanies = [];
+
+  // 1) Firestore 'companies' 컬렉션 목록 조회 및 테이블 렌더링 (Read)
+  async function loadCompanies() {
+    if (!adminCompanyList) return;
+
+    if (!adminCompanyList.children || adminCompanyList.children.length === 0 || adminCompanyList.innerHTML.includes("table-loading")) {
+      adminCompanyList.innerHTML = `<tr><td colspan="6" class="table-loading">기업정보 데이터를 불러오는 중입니다...</td></tr>`;
+    }
+
+    try {
+      const q = query(collection(db, "companies"), orderBy("order", "asc"));
+      const querySnapshot = await getDocs(q);
+
+      if (querySnapshot.empty) {
+        adminCompanyList.innerHTML = `<tr><td colspan="6" class="table-empty">등록된 기업정보가 없습니다.</td></tr>`;
+        currentLoadedCompanies = [];
+        return;
+      }
+
+      // order 필드 누락 문서가 있을 경우 자동 순번 부여
+      let needsMigration = false;
+      querySnapshot.forEach((docSnap) => {
+        if (docSnap.data().order === undefined) {
+          needsMigration = true;
+        }
+      });
+
+      if (needsMigration) {
+        let tempOrder = 1;
+        for (const docSnap of querySnapshot.docs) {
+          await updateDoc(doc(db, "companies", docSnap.id), { order: tempOrder++ });
+        }
+        loadCompanies();
+        return;
+      }
+
+      currentLoadedCompanies = [];
+      let html = "";
+
+      querySnapshot.forEach((docSnap) => {
+        currentLoadedCompanies.push({
+          id: docSnap.id,
+          ...docSnap.data()
+        });
+      });
+
+      currentLoadedCompanies.forEach((company) => {
+        const safeId = escapeHtml(company.id);
+        const imagesCount = Array.isArray(company.images) ? company.images.length : 0;
+        const intervalSec = company.slideInterval ? company.slideInterval / 1000 : 4;
+
+        html += `
+          <tr data-id="${safeId}" data-order="${Number(company.order) || 0}" class="company-drag-row" draggable="true">
+            <td style="text-align: center; font-weight: 700; color: #00f3ff; white-space: nowrap;">
+              <span class="ad-drag-handle" title="마우스로 드래그하여 순서 변경">⋮⋮</span>
+              <span class="company-order-num">${Number(company.order) || 0}</span>
+            </td>
+            <td style="font-weight: 700; color: #00f3ff;">${escapeHtml(company.name || company.tag || "")}</td>
+            <td>${escapeHtml(company.subtitle || company.title || "")}</td>
+            <td><span class="badge" style="background: rgba(99, 102, 241, 0.2); border: 1px solid rgba(99, 102, 241, 0.4); color: #a5b4fc;">${imagesCount}개</span></td>
+            <td>${intervalSec}초</td>
+            <td>
+              <div style="display: flex; gap: 0.35rem; justify-content: center; align-items: center;">
+                <button class="btn-action confirm btn-edit-company" data-id="${safeId}" style="height: 28px; line-height: 28px; padding: 0 0.75rem; font-size: 0.8rem; border: none; font-weight: 700;">수정</button>
+                <button class="btn-action delete btn-delete-company" data-id="${safeId}" style="height: 28px; line-height: 28px; padding: 0 0.75rem; font-size: 0.8rem; font-weight: 700;">삭제</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      });
+
+      adminCompanyList.innerHTML = html;
+    } catch (error) {
+      console.error("기업정보 로드 실패:", error);
+      adminCompanyList.innerHTML = `<tr><td colspan="6" class="table-error">기업정보 데이터를 로드하지 못했습니다: ${escapeHtml(error.message)}</td></tr>`;
+    }
+  }
+
+  // 2) 기업정보 등록 및 수정 폼 제출 처리 (Create & Update)
+  if (companyManageForm) {
+    companyManageForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const nameVal = document.getElementById("company-name").value.trim();
+      const subtitleVal = document.getElementById("company-subtitle").value.trim();
+      const descVal = document.getElementById("company-desc").value.trim();
+      const intervalSec = parseFloat(document.getElementById("company-interval").value) || 4;
+      const slideIntervalMs = intervalSec * 1000;
+
+      // 입력된 모든 이미지 URL 추출
+      const urlInputs = companyUrlsContainer.querySelectorAll(".company-image-url");
+      const imagesArray = [];
+      urlInputs.forEach((input) => {
+        const val = input.value.trim();
+        if (val) imagesArray.push(val);
+      });
+
+      if (imagesArray.length === 0) {
+        alert("최소 1개 이상의 이미지 주소를 올바르게 입력해 주세요.");
+        return;
+      }
+
+      const submitBtn = btnSubmitCompany || companyManageForm.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = "저장 중...";
+
+      const editId = companyEditId ? companyEditId.value : "";
+
+      try {
+        if (editId) {
+          // 기존 기업정보 수정
+          await updateDoc(doc(db, "companies", editId), {
+            name: nameVal,
+            subtitle: subtitleVal,
+            desc: descVal,
+            images: imagesArray,
+            slideInterval: slideIntervalMs,
+            updatedAt: serverTimestamp()
+          });
+          alert("기업정보가 성공적으로 수정되었습니다.");
+          invalidateCompaniesCache();
+        } else {
+          // 신규 기업정보 등록 시 마지막 순번 자동 계산
+          let nextOrder = 1;
+          const maxQuery = query(collection(db, "companies"), orderBy("order", "desc"), limit(1));
+          const maxSnap = await getDocs(maxQuery);
+          if (!maxSnap.empty) {
+            const maxVal = maxSnap.docs[0].data().order;
+            nextOrder = (typeof maxVal === "number" ? maxVal : 0) + 1;
+          }
+
+          await addDoc(collection(db, "companies"), {
+            name: nameVal,
+            subtitle: subtitleVal,
+            desc: descVal,
+            images: imagesArray,
+            slideInterval: slideIntervalMs,
+            order: nextOrder,
+            createdAt: serverTimestamp()
+          });
+          alert("새 기업정보가 성공적으로 등록되었습니다.");
+          invalidateCompaniesCache();
+        }
+
+        resetCompanyForm();
+        loadCompanies();
+      } catch (error) {
+        console.error("기업정보 저장 실패:", error);
+        alert("기업정보 저장에 실패했습니다: " + error.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = editId ? "수정 완료" : "기업정보 등록하기";
+      }
+    });
+  }
+
+  // 3) 기업정보 폼 초기화 및 수정 취소 처리
+  const resetCompanyForm = () => {
+    if (!companyManageForm) return;
+    companyManageForm.reset();
+    if (companyEditId) companyEditId.value = "";
+    if (companyFormTitle) companyFormTitle.innerHTML = "신규 기업정보 등록";
+    if (btnSubmitCompany) btnSubmitCompany.textContent = "기업정보 등록하기";
+    if (btnCancelCompanyEdit) btnCancelCompanyEdit.style.display = "none";
+
+    if (companyUrlsContainer) {
+      companyUrlsContainer.innerHTML = "";
+      companyUrlsContainer.appendChild(createCompanyUrlRow());
+    }
+  };
+
+  if (btnCancelCompanyEdit) {
+    btnCancelCompanyEdit.addEventListener("click", resetCompanyForm);
+  }
+
+  // 4) 기업정보 목록 수정/삭제 클릭 이벤트 위임
+  if (adminCompanyList) {
+    adminCompanyList.addEventListener("click", async (e) => {
+      // 수정 버튼 클릭 시 기존 데이터 폼에 채우기
+      if (e.target.classList.contains("btn-edit-company")) {
+        const docId = e.target.getAttribute("data-id");
+        e.target.disabled = true;
+        e.target.textContent = "...";
+
+        try {
+          const docSnap = await getDoc(doc(db, "companies", docId));
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+
+            if (companyEditId) companyEditId.value = docId;
+            document.getElementById("company-name").value = data.name || data.tag || "";
+            document.getElementById("company-subtitle").value = data.subtitle || data.title || "";
+            document.getElementById("company-desc").value = data.desc || "";
+            document.getElementById("company-interval").value = data.slideInterval ? data.slideInterval / 1000 : 4;
+
+            if (companyUrlsContainer && Array.isArray(data.images) && data.images.length > 0) {
+              companyUrlsContainer.innerHTML = "";
+              data.images.forEach((url) => {
+                companyUrlsContainer.appendChild(createCompanyUrlRow(url));
+              });
+            }
+
+            if (companyFormTitle) companyFormTitle.innerHTML = "기업정보 수정";
+            if (btnSubmitCompany) btnSubmitCompany.textContent = "수정 완료";
+            if (btnCancelCompanyEdit) btnCancelCompanyEdit.style.display = "inline-block";
+
+            companyManageForm.scrollIntoView({ behavior: "smooth" });
+          } else {
+            alert("존재하지 않는 기업정보 데이터입니다.");
+          }
+        } catch (error) {
+          console.error("기업정보 조회 실패:", error);
+          alert("수정 데이터를 불러오지 못했습니다: " + error.message);
+        } finally {
+          e.target.disabled = false;
+          e.target.textContent = "수정";
+        }
+      }
+
+      // 삭제 버튼 클릭 처리
+      if (e.target.classList.contains("btn-delete-company")) {
+        const docId = e.target.getAttribute("data-id");
+        if (confirm("정말 이 기업정보를 삭제하시겠습니까? 삭제 즉시 기업정보 페이지에서 제외됩니다.")) {
+          e.target.disabled = true;
+          e.target.textContent = "...";
+
+          try {
+            await deleteDoc(doc(db, "companies", docId));
+            alert("기업정보가 성공적으로 삭제되었습니다.");
+            invalidateCompaniesCache();
+            loadCompanies();
+          } catch (error) {
+            console.error("기업정보 삭제 실패:", error);
+            alert("기업정보 삭제에 실패했습니다: " + error.message);
+            e.target.disabled = false;
+            e.target.textContent = "삭제";
+          }
+        }
+      }
+    });
+  }
+
+  // 등록된 기업정보 목록 마우스 드래그 앤 드롭 순서 변경 및 Firestore Batch 일괄 저장
+  initTableDragReorder(adminCompanyList, {
+    rowClass: "company-drag-row",
+    orderNumSelector: ".company-order-num",
+    onReorder: async (reorderPayload) => {
+      try {
+        const batch = writeBatch(db);
+        reorderPayload.forEach((item) => {
+          if (item.order !== item.newOrder) {
+            const docRef = doc(db, "companies", item.id);
+            batch.update(docRef, {
+              order: item.newOrder,
+              updatedAt: serverTimestamp()
+            });
+          }
+        });
+        await batch.commit();
+
+        currentLoadedCompanies.forEach((company) => {
+          const found = reorderPayload.find((p) => p.id === company.id);
+          if (found) company.order = found.newOrder;
+        });
+        currentLoadedCompanies.sort((a, b) => a.order - b.order);
+        invalidateCompaniesCache();
+        console.log("기업정보 순서가 Firestore Batch를 통해 일괄 저장되었습니다.");
+      } catch (err) {
+        console.error("기업정보 드래그 앤 드롭 순서 저장 실패:", err);
+        alert("기업정보 순서 자동 저장 중 오류가 발생했습니다: " + err.message);
+        await loadCompanies();
+      }
+    }
+  });
+
+  // 전역 스코프 바인딩
+  window.loadCompanies = loadCompanies;
 
   // ==========================================================================
   // 전문 의료 통역 관리 (소속 통역사 & 프리랜서 통역사) CRUD 구현

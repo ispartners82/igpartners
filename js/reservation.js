@@ -1,11 +1,11 @@
 // Firebase App, DB 및 Auth 공통 모듈 연동 (캐시 무효화 버전: v=261123_1)
-import { db, auth } from "./firebase-db.js?v=261125_1";
-import { createSolapiAuthHeader } from "./common-utils.js?v=261125_1";
+import { db, auth } from "./firebase-db.js?v=261130_1";
+import { createSolapiAuthHeader } from "./common-utils.js?v=261130_1";
 import { collection, addDoc, serverTimestamp, doc, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 // 15개국어 진료 예약 폼 번역 및 개인정보 수집 이용 안내문 전용 모듈 연동 (코드 경량화 및 모듈화 적용)
-import { i18n, privacyContents } from "./i18n-reservation.js?v=261125_1";
+import { i18n, privacyContents } from "./i18n-reservation.js?v=261130_1";
 
 function initReservationPage() {
   // 솔라피(Solapi) API 연동에 필요한 키 정의 및 설정 상수
