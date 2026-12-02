@@ -21,8 +21,8 @@
   <link rel="icon" type="image/png" href="/img/logo.png?v=260918_5">
   <link rel="apple-touch-icon" href="/img/logo.png?v=260918_5">
 
-  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (CSS 파일 버전: v=261123_2) -->
-  <link rel="stylesheet" href="/css/style.css?v=261130_1">
+  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (CSS 파일 버전: v=261202_2) -->
+  <link rel="stylesheet" href="/css/style.css?v=261202_2">
 </head>
 
 <body>
@@ -147,21 +147,21 @@
 
     <!-- 예약 내역 관리 탭 콘텐츠 -->
     <div id="content-reservations" class="admin-tab-content">
-      <!-- 대시보드 통계 카드 영역 -->
-      <div class="admin-stats">
-        <div class="stat-card">
+      <!-- 대시보드 통계 카드 영역 (클릭 시 예약 상태별 필터링) -->
+      <div id="admin-res-status-stats" class="admin-stats">
+        <div class="stat-card active" data-res-status="all" title="전체 예약 보기 (상태 및 언어 필터 초기화)" style="--stat-accent: #00f3ff;">
           <span class="stat-title">전체 예약</span>
           <span id="stat-total" class="stat-value">0</span>
         </div>
-        <div class="stat-card pending">
+        <div class="stat-card pending" data-res-status="pending" title="대기 중 예약만 보기 (다시 클릭 시 전체 상태 보기)" style="--stat-accent: #f59e0b;">
           <span class="stat-title">대기 중</span>
           <span id="stat-pending" class="stat-value">0</span>
         </div>
-        <div class="stat-card confirmed">
+        <div class="stat-card confirmed" data-res-status="confirmed" title="예약 확정 건만 보기 (다시 클릭 시 전체 상태 보기)" style="--stat-accent: #10b981;">
           <span class="stat-title">예약 확정</span>
           <span id="stat-confirmed" class="stat-value">0</span>
         </div>
-        <div class="stat-card cancelled">
+        <div class="stat-card cancelled" data-res-status="cancelled" title="예약 취소 건만 보기 (다시 클릭 시 전체 상태 보기)" style="--stat-accent: #ef4444;">
           <span class="stat-title">예약 취소</span>
           <span id="stat-cancelled" class="stat-value">0</span>
         </div>
@@ -256,6 +256,8 @@
             </tbody>
           </table>
         </div>
+        <!-- 예약 목록 전용 페이지네이션 컨트롤러 영역 -->
+        <div id="reservations-pagination" class="admin-pagination-container"></div>
       </main>
     </div>
 
@@ -1528,10 +1530,10 @@
     </div>
   </div>
 
-  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (모듈 JS 파일 버전: v=261123_2) -->
-  <script type="module" src="/js/navigation.js?v=261130_1"></script>
-  <script type="module" src="/js/admin.js?v=261130_1"></script>
-  <script type="module" src="/js/auth.js?v=261130_1"></script>
+  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (모듈 JS 파일 버전: v=261202_2) -->
+  <script type="module" src="/js/navigation.js?v=261202_2"></script>
+  <script type="module" src="/js/admin.js?v=261202_2"></script>
+  <script type="module" src="/js/auth.js?v=261202_2"></script>
 </body>
 
 </html>

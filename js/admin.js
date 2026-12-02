@@ -227,6 +227,8 @@ function initPage() {
 
   const userList = document.getElementById("user-list");
   const btnRefreshUsers = document.getElementById("btn-refresh-users");
+  // 예약 목록 전용 페이지네이션 컨테이너 DOM 요소
+  const reservationsPagination = document.getElementById("reservations-pagination");
   // 회원 목록 전용 페이지네이션 컨테이너 DOM 요소
   const usersPagination = document.getElementById("users-pagination");
 
@@ -245,6 +247,11 @@ function initPage() {
   let unsubscribe = null;
   // 예약 개수 제한 필터: 로컬 상태 보존 관리 변수 정의 (기본값: 10개)
   let currentLimit = parseInt(localStorage.getItem("admin_reservation_limit") || "10", 10);
+  // 예약 목록 현재 페이지 번호 관리 상태 변수 (기본값: 1페이지)
+  let currentReservationPage = 1;
+  // 전체 예약 원본 및 필터링된 예약 메모리 캐시 배열 (언어 타일/드롭다운/검색/페이지 이동 시 즉시 렌더링용)
+  let allLoadedReservations = [];
+  let cachedFilteredReservations = [];
   // 회원 개수 제한 필터: 로컬 상태 보존 관리 변수 정의 (기본값: 10개)
   let currentLimitUsers = parseInt(localStorage.getItem("admin_user_limit") || "10", 10);
   // 회원 목록 현재 페이지 번호 관리 상태 변수 (기본값: 1페이지)
@@ -257,6 +264,8 @@ function initPage() {
   let currentUserSearchQuery = "";
   // 예약 언어 필터: 동적 필터링 제어 상태 변수 (기본값: "all" 전체보기)
   let currentLangFilter = localStorage.getItem("admin_reservation_lang_filter") || "all";
+  // 예약 상태 카드 클릭 필터 상태 변수 ("all" | "pending" | "confirmed" | "cancelled")
+  let currentStatusFilter = "all";
   // 예약 검색 필터] 실시간 검색어 상태 변수 (기본값: 빈 문자열)
   let currentSearchQuery = "";
 
@@ -266,6 +275,23 @@ function initPage() {
     if (statPending) statPending.textContent = pending;
     if (statConfirmed) statConfirmed.textContent = confirmed;
     if (statCancelled) statCancelled.textContent = cancelled;
+  }
+
+  /**
+   * 예약 목록 페이지네이션 컨트롤러 렌더링 함수
+   * @param {number} totalItems - 필터링된 전체 예약 건수
+   * @param {number} itemsPerPage - 페이지당 노출 개수
+   * @param {number} currentPage - 현재 선택된 페이지 번호
+   * @param {function} onPageChange - 페이지 변경 시 호출되는 콜백 함수
+   */
+  function renderReservationsPagination(totalItems, itemsPerPage, currentPage, onPageChange) {
+    renderPaginationControls(reservationsPagination, {
+      totalItems,
+      itemsPerPage,
+      currentPage,
+      infoPrefix: "전체",
+      onPageChange
+    });
   }
 
   // 렌더링 전용 함수 정의 (상단 상태 카드 및 국가별 타일 통계는 항상 전체 예약 목록 allItems 기준으로 고정 집계)
@@ -298,7 +324,7 @@ function initPage() {
     // 상단 4대 요약 통계 카드(전체 예약, 대기 중, 예약 확정, 예약 취소)를 전체 데이터 기준으로 고정 업데이트합니다.
     updateStats(totalCount, pendingCount, confirmedCount, cancelledCount);
 
-    // 선택언어별 예약수 타일 렌더링 (#admin-lang-stats)
+    // 선택언어별 예약수 타일 렌더링 (#admin-lang-stats, 클릭 시 해당 언어 예약만 필터링)
     const langStatsContainer = document.getElementById("admin-lang-stats");
     if (langStatsContainer) {
       let html = "";
@@ -307,8 +333,9 @@ function initPage() {
         const style = LANG_STYLE_MAP[key] || { flag: "🌐", color: "#ffffff", border: "rgba(255, 255, 255, 0.2)" };
         const label = l.koName || key;
         const count = langCounts[key] || 0;
+        const isTileActive = currentLangFilter === key ? "active" : "";
         html += `
-          <div class="lang-stat-tile" style="border-color: ${style.border};">
+          <div class="lang-stat-tile ${isTileActive}" data-res-lang="${key}" title="${escapeHtml(label)} 예약만 보기 (다시 클릭 시 전체 보기)" style="--tile-accent: ${style.color}; color: ${style.color}; border-color: ${style.border};">
             <span class="lang-tile-title" style="color: ${style.color};">${style.flag} ${escapeHtml(label)}</span>
             <span class="lang-tile-value" style="color: ${style.color};">${count}<small>명</small></span>
           </div>
@@ -317,14 +344,28 @@ function initPage() {
       langStatsContainer.innerHTML = html;
     }
 
-    if (items.length === 0) {
+    const totalReservations = items.length;
+    if (totalReservations === 0) {
       // '통역요청' 컬럼이 추가되어 전체 컬럼 개수가 19개로 변경됨에 따라 빈 테이블 노출 시 colspan을 19로 수정
       // 검색 또는 언어 필터 결과 행이 0건이더라도 상단 전체 통계는 0으로 초기화하지 않고 전체 수치를 그대로 유지합니다.
-      reservationList.innerHTML = `<tr><td colspan="19" class="table-empty">현재 등록된 예약 내역이 없습니다.</td></tr>`;
+      const emptyMessage = statsItems.length > 0
+        ? "선택한 상태, 언어 또는 검색 조건에 일치하는 예약 내역이 없습니다."
+        : "현재 등록된 예약 내역이 없습니다.";
+      reservationList.innerHTML = `<tr><td colspan="19" class="table-empty">${emptyMessage}</td></tr>`;
+      if (reservationsPagination) reservationsPagination.innerHTML = "";
       return;
     }
 
-    items.forEach((data) => {
+    // 현재 페이지 번호 유효 범위 자동 보정 및 페이지별 슬라이스 추출
+    const totalPages = Math.ceil(totalReservations / currentLimit) || 1;
+    if (currentReservationPage > totalPages) currentReservationPage = totalPages;
+    if (currentReservationPage < 1) currentReservationPage = 1;
+
+    const startIndex = (currentReservationPage - 1) * currentLimit;
+    const endIndex = startIndex + currentLimit;
+    const pageItems = items.slice(startIndex, endIndex);
+
+    pageItems.forEach((data) => {
       const docId = escapeHtml(data.id);
 
       // 테이블 행 생성
@@ -433,14 +474,41 @@ function initPage() {
 
       reservationList.appendChild(tr);
     });
+
+    // 예약 목록 하단 페이지네이션 바 컨트롤러 렌더링
+    renderReservationsPagination(totalReservations, currentLimit, currentReservationPage, (newPage) => {
+      currentReservationPage = newPage;
+      renderReservations(items, statsItems);
+    });
   }
 
-  // 예약 목록 언어 + 검색어 통합 필터링 헬퍼 (초기 로컬/실시간 스냅샷/오류 폴백 3곳에서 공통 사용)
-  function filterReservations(items = []) {
-    const result = currentLangFilter !== "all"
-      ? items.filter((item) => item.lang === currentLangFilter)
-      : items;
+  /**
+   * 메모리 캐시된 전체 예약 데이터에 언어/검색 필터를 적용하여 즉시 재렌더링하는 헬퍼 함수
+   * @param {boolean} resetPage - true인 경우 1페이지로 초기화
+   */
+  function applyReservationFiltersAndRender(resetPage = false) {
+    if (resetPage) {
+      currentReservationPage = 1;
+    }
+    cachedFilteredReservations = filterReservations(allLoadedReservations);
+    renderReservations(cachedFilteredReservations, allLoadedReservations);
+  }
 
+  // 예약 목록 상태 + 언어 + 검색어 통합 필터링 헬퍼 (초기 로컬/실시간 스냅샷/오류 폴백 3곳에서 공통 사용)
+  function filterReservations(items = []) {
+    let result = items;
+
+    // 1. 상단 예약 상태 카드 필터 적용 (전체/대기중/예약확정/예약취소)
+    if (currentStatusFilter !== "all") {
+      result = result.filter((item) => (item.status || "pending") === currentStatusFilter);
+    }
+
+    // 2. 선택언어(국가) 필터 적용
+    if (currentLangFilter !== "all") {
+      result = result.filter((item) => item.lang === currentLangFilter);
+    }
+
+    // 3. 검색어 필터 적용
     if (!currentSearchQuery) return result;
 
     return result.filter((item) => {
@@ -478,10 +546,10 @@ function initPage() {
         console.error("Initial local storage parse failed:", e);
       }
       if (initialLocalItems.length > 0) {
-        const filteredLocal = filterReservations(initialLocalItems);
-        const sortedLocal = [...filteredLocal].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-        // 제한 수량만큼 잘라내어 초기 렌더링 (전체 목록 전달)
-        renderReservations(sortedLocal.slice(0, currentLimit), initialLocalItems);
+        allLoadedReservations = [...initialLocalItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        cachedFilteredReservations = filterReservations(allLoadedReservations);
+        // 페이지네이션이 적용된 전체 필터 목록과 전체 원본 목록 전달
+        renderReservations(cachedFilteredReservations, allLoadedReservations);
       }
     }
 
@@ -538,11 +606,12 @@ function initPage() {
         console.error("Failed to sync sortedItems to local_reservations:", e);
       }
 
-      // 5. 선택 언어 및 검색어로 최종 클라이언트 필터링
-      const filteredItems = filterReservations(sortedItems);
+      // 5. 전체 예약 메모리 캐시 갱신 및 선택 언어/검색어로 최종 클라이언트 필터링
+      allLoadedReservations = sortedItems;
+      cachedFilteredReservations = filterReservations(allLoadedReservations);
 
-      // 6. 렌더링 호출 (지정된 limit 크기만큼 최종 슬라이스하고 전체 목록 sortedItems 전달)
-      renderReservations(filteredItems.slice(0, currentLimit), sortedItems);
+      // 6. 렌더링 호출 (현재 페이지 기준 슬라이스 및 페이지네이션은 renderReservations 내부에서 처리)
+      renderReservations(cachedFilteredReservations, allLoadedReservations);
 
     }, (error) => {
       console.warn("Firestore listener failed. Showing local storage data only.", error);
@@ -556,10 +625,10 @@ function initPage() {
         }
       } catch (e) {}
 
-      const filteredLocal = filterReservations(localItems);
-      const finalItems = [...filteredLocal].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      // 제한 수량만큼 잘라내어 렌더링 (전체 목록 전달)
-      renderReservations(finalItems.slice(0, currentLimit), localItems);
+      allLoadedReservations = [...localItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      cachedFilteredReservations = filterReservations(allLoadedReservations);
+      // 페이지네이션이 적용된 전체 필터 목록과 전체 원본 목록 전달
+      renderReservations(cachedFilteredReservations, allLoadedReservations);
     });
   }
 
@@ -719,8 +788,9 @@ function initPage() {
     }
   });
 
-  // 새로고침 버튼
+  // 새로고침 버튼 (1페이지로 초기화 후 실시간 목록 재조회)
   btnRefresh.addEventListener("click", () => {
+    currentReservationPage = 1;
     loadReservations(false);
   });
 
@@ -778,7 +848,7 @@ function initPage() {
     }
   });
 
-  // 예약 개수 제한 필터: 드롭다운 select 요소 바인딩 및 초기값 로컬스토리지 동기화
+  // 예약 개수 제한 필터: 드롭다운 select 요소 바인딩 및 초기값 로컬스토리지 동기화 (메모리 캐시 기반 즉시 재렌더링)
   const selectLimit = document.getElementById("select-limit-count");
   if (selectLimit) {
     // 저장된 수치가 있으면 드롭다운 초기값으로 자동 적용
@@ -787,7 +857,12 @@ function initPage() {
     selectLimit.addEventListener("change", (e) => {
       currentLimit = parseInt(e.target.value, 10);
       localStorage.setItem("admin_reservation_limit", currentLimit.toString());
-      loadReservations(false); // 필터 선택값 변경 시 즉각 Firestore limit 재조회 및 렌더링
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
     });
   }
 
@@ -800,7 +875,91 @@ function initPage() {
     selectLangFilter.addEventListener("change", (e) => {
       currentLangFilter = e.target.value;
       localStorage.setItem("admin_reservation_lang_filter", currentLangFilter);
-      loadReservations(false); // 언어 선택값 변경 시 즉각 예약 목록 재조회 및 렌더링
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
+    });
+  }
+
+  // 예약 내역 상단 4대 상태 요약 카드(전체 예약, 대기 중, 예약 확정, 예약 취소) 선택 강조 클래스 동기화 함수
+  const resStatusStatsEl = document.getElementById("admin-res-status-stats");
+  function syncReservationStatusCardActive() {
+    if (!resStatusStatsEl) return;
+    resStatusStatsEl.querySelectorAll(".stat-card[data-res-status]").forEach((card) => {
+      const cardStatus = card.getAttribute("data-res-status") || "all";
+      card.classList.toggle("active", cardStatus === currentStatusFilter);
+    });
+  }
+
+  // 예약 내역 상단 4대 상태 요약 카드 클릭 시 해당 상태 예약만 필터링하는 이벤트 위임 바인딩
+  if (resStatusStatsEl) {
+    syncReservationStatusCardActive();
+    resStatusStatsEl.addEventListener("click", (e) => {
+      const clickedCard = e.target.closest(".stat-card[data-res-status]");
+      if (!clickedCard) return;
+
+      const selectedStatus = clickedCard.getAttribute("data-res-status") || "all";
+
+      if (selectedStatus === "all") {
+        // '전체 예약' 카드 클릭 시 상태 필터와 언어 필터를 모두 전체로 초기화하여 전체 목록을 즉시 노출
+        currentStatusFilter = "all";
+        currentLangFilter = "all";
+        localStorage.setItem("admin_reservation_lang_filter", "all");
+        if (selectLangFilter) {
+          selectLangFilter.value = "all";
+        }
+      } else if (currentStatusFilter === selectedStatus) {
+        // 이미 활성화된 상태 카드를 다시 클릭한 경우 상태 필터만 전체 상태로 복원
+        currentStatusFilter = "all";
+      } else {
+        currentStatusFilter = selectedStatus;
+      }
+
+      // 상단 4개 상태 카드의 선택 강조(.active) 클래스 즉시 갱신
+      syncReservationStatusCardActive();
+
+      // 메모리 캐시를 활용하여 DB 추가 읽기 비용 없이 1페이지부터 즉시 필터링 렌더링 수행
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
+    });
+  }
+
+  // 예약 내역 상단 선택언어별 통계 타일 클릭 시 해당 언어 예약만 리스트에 표시하는 이벤트 위임 바인딩
+  const resLangStatsEl = document.getElementById("admin-lang-stats");
+  if (resLangStatsEl) {
+    resLangStatsEl.addEventListener("click", (e) => {
+      const clickedTile = e.target.closest(".lang-stat-tile[data-res-lang]");
+      if (!clickedTile) return;
+
+      const selectedLang = clickedTile.getAttribute("data-res-lang") || "all";
+
+      // 이미 활성화된 언어 타일을 다시 클릭한 경우 전체 보기로 복원
+      if (selectedLang === "all" || currentLangFilter === selectedLang) {
+        currentLangFilter = "all";
+      } else {
+        currentLangFilter = selectedLang;
+      }
+
+      // 로컬스토리지 및 하단 언어 필터 드롭다운(#select-lang-filter)과 양방향 동기화
+      localStorage.setItem("admin_reservation_lang_filter", currentLangFilter);
+      if (selectLangFilter) {
+        selectLangFilter.value = currentLangFilter;
+      }
+
+      // 메모리 캐시를 활용하여 DB 추가 읽기 비용 없이 1페이지부터 즉시 필터링 렌더링 수행
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
     });
   }
 
@@ -811,7 +970,12 @@ function initPage() {
   function executeSearch() {
     if (inputSearchReservations) {
       currentSearchQuery = inputSearchReservations.value.toLowerCase().trim();
-      loadReservations(false); // 입력한 검색어로 목록 갱신
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false); // 입력한 검색어로 목록 갱신
+      }
     }
   }
 
