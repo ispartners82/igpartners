@@ -106,21 +106,21 @@ export function buildCountryLangSelectOptionsHtml(selectedCode = "") {
   }).join("");
 }
 
-// 기본 9대 회원 등급 및 11개 세부 권한 마스터 정의
+// 기본 9대 회원 등급 및 12개 세부 권한 마스터 정의 (기업정보관리 hasCompanies 포함)
 export const DEFAULT_AVAILABLE_ROLES = [
-  { key: "super_admin", label: "최고 관리자", isSystem: true, isAdmin: true, hasReservations: true, hasClinics: true, hasRoles: true, hasPermissions: true, hasSms: true, hasStats: true, hasAds: true, hasPartners: true, hasInterpreters: true, hasCommunitySettings: true },
-  { key: "admin", label: "일반 관리자", isSystem: true, isAdmin: true, hasReservations: true, hasClinics: true, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: true },
-  { key: "admin_user", label: "관리자", isSystem: false, isAdmin: true, hasReservations: true, hasClinics: true, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: true },
-  { key: "top_manager", label: "최고 매니저", isSystem: false, isAdmin: true, hasReservations: true, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: false },
-  { key: "res_manager", label: "예약 매니저", isSystem: false, isAdmin: true, hasReservations: true, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: false },
-  { key: "partner", label: "제휴 병원", isSystem: false, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: false },
-  { key: "vip", label: "VIP 회원", isSystem: false, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: false },
-  { key: "general", label: "일반", isSystem: false, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: false },
-  { key: "user", label: "일반 회원", isSystem: true, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasInterpreters: false, hasCommunitySettings: false }
+  { key: "super_admin", label: "최고 관리자", isSystem: true, isAdmin: true, hasReservations: true, hasClinics: true, hasRoles: true, hasPermissions: true, hasSms: true, hasStats: true, hasAds: true, hasPartners: true, hasCompanies: true, hasInterpreters: true, hasCommunitySettings: true },
+  { key: "admin", label: "일반 관리자", isSystem: true, isAdmin: true, hasReservations: true, hasClinics: true, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: true },
+  { key: "admin_user", label: "관리자", isSystem: false, isAdmin: true, hasReservations: true, hasClinics: true, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: true },
+  { key: "top_manager", label: "최고 매니저", isSystem: false, isAdmin: true, hasReservations: true, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: false },
+  { key: "res_manager", label: "예약 매니저", isSystem: false, isAdmin: true, hasReservations: true, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: true, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: false },
+  { key: "partner", label: "제휴 병원", isSystem: false, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: false },
+  { key: "vip", label: "VIP 회원", isSystem: false, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: false },
+  { key: "general", label: "일반", isSystem: false, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: false },
+  { key: "user", label: "일반 회원", isSystem: true, isAdmin: false, hasReservations: false, hasClinics: false, hasRoles: false, hasPermissions: false, hasSms: false, hasStats: false, hasAds: false, hasPartners: false, hasCompanies: false, hasInterpreters: false, hasCommunitySettings: false }
 ];
 
 /**
- * 등급 키와 Firestore roles 문서를 바탕으로 11가지 세부 기능 권한 객체를 일관되게 생성합니다.
+ * 등급 키와 Firestore roles 문서를 바탕으로 12가지 세부 기능 권한 객체를 일관되게 생성합니다.
  * @param {string} userRole - 사용자 등급 키
  * @param {Object|null} roleData - Firestore roles/{userRole} 문서 데이터 (없으면 null)
  * @returns {Object} 정규화된 세부 권한 및 표시 라벨 객체
@@ -143,6 +143,7 @@ export function buildRolePermissions(userRole, roleData = null) {
       hasStats: true,
       hasAds: true,
       hasPartners: true,
+      hasCompanies: true,
       hasInterpreters: true,
       hasCommunitySettings: true,
       label: (roleData && roleData.label) || "최고관리자"
@@ -160,6 +161,7 @@ export function buildRolePermissions(userRole, roleData = null) {
       hasStats: roleData.hasStats !== undefined ? !!roleData.hasStats : (isLegacyAdmin || isLegacyManager),
       hasAds: roleData.hasAds !== undefined ? !!roleData.hasAds : false,
       hasPartners: roleData.hasPartners !== undefined ? !!roleData.hasPartners : !!roleData.hasAds,
+      hasCompanies: roleData.hasCompanies !== undefined ? !!roleData.hasCompanies : false,
       hasInterpreters: roleData.hasInterpreters !== undefined ? !!roleData.hasInterpreters : !!roleData.hasAds,
       hasCommunitySettings: roleData.hasCommunitySettings !== undefined ? !!roleData.hasCommunitySettings : false,
       label: roleData.label || fallbackLabel
@@ -177,6 +179,7 @@ export function buildRolePermissions(userRole, roleData = null) {
     hasStats: isLegacyAdmin || isLegacyManager,
     hasAds: false,
     hasPartners: false,
+    hasCompanies: false,
     hasInterpreters: false,
     hasCommunitySettings: isLegacyAdmin,
     label: fallbackLabel

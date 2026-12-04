@@ -1,7 +1,7 @@
 /**
  * 15개 국어 공통 기준 데이터는 lang-config.js에서 단일 관리하며 하위 호환을 위해 재export합니다.
  */
-import { LANG_LIST } from "./lang-config.js?v=261127_1";
+import { LANG_LIST } from "./lang-config.js?v=261204_1";
 export { LANG_LIST };
 
 // 비모듈 일반 스크립트에서도 전역적으로 접근할 수 있도록 window 객체에 바인딩
@@ -10,25 +10,25 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * 상단 메뉴 항목별 15개국어 번역 딕셔너리 데이터베이스]
+ * 상단 메뉴 항목별 15개국어 번역 딕셔너리 데이터베이스
  */
 const MENU_TRANSLATIONS = {
-  // 한국어 상단 메뉴 번역 - '파트너스'에서 '협력업체'로 명칭 변경 반영
-  ko: { langSelect: '언어선택', home: '홈', about: '회사소개', services: '제공 서비스', interpretation: '전문통역', booking: '진료 예약', partners: '협력업체', community: '커뮤니티', myRes: '📅 예약내역', admin: '👑 관리자', stats: '📊 예약통계', logout: '로그아웃', login: '로그인' },
-  ja: { langSelect: '言語選択', home: 'ホーム', about: '会社紹介', services: '提供サービス', interpretation: '専門通訳', booking: '診療予約', partners: 'パートナー', community: 'コミュニティ', myRes: '📅 予約履歴', admin: '👑 관리자', stats: '📊 予約統計', logout: 'ログアウト', login: 'ログイン' },
-  vi: { langSelect: 'Chọn ngôn ngữ', home: 'Trang chủ', about: 'Giới thiệu', services: 'Dịch vụ', interpretation: 'Thông dịch chuyên nghiệp', booking: 'Đặt lịch khám', partners: 'Đối tác', community: 'Cộng đồng', myRes: '📅 Lịch đặt', admin: '👑 Quản trị', stats: '📊 Thống kê', logout: 'Đăng xuất', login: 'Đăng nhập' },
-  en: { langSelect: 'Language', home: 'Home', about: 'About Us', services: 'Services', interpretation: 'Professional Interpretation', booking: 'Book Appointment', partners: 'Partners', community: 'Community', myRes: '📅 My Bookings', admin: '👑 Admin', stats: '📊 Stats', logout: 'Logout', login: 'Login' },
-  zh: { langSelect: '选择语言', home: '首页', about: '公司介绍', services: '服务项目', interpretation: '专业翻译', booking: '预约诊疗', partners: '合作伙伴', community: '社区', myRes: '📅 预约记录', admin: '👑 管理员', stats: '📊 统计', logout: '退出', login: '登录' },
-  ru: { langSelect: 'Выбор языка', home: 'Главная', about: 'О компании', services: 'Услуги', interpretation: 'Проф. перевод', booking: 'Запись на прием', partners: 'Партнеры', community: 'Сообщество', myRes: '📅 Мои записи', admin: '👑 Админ', stats: '📊 Статистика', logout: 'Выйти', login: 'Войти' },
-  my: { langSelect: 'ဘာသာစကား', home: 'ပင်မစာမျက်နှာ', about: 'ကုမ္ပဏီအကြောင်း', services: 'ဝန်ဆောင်မှုများ', interpretation: 'ကျွမ်းကျင်စကားပြန်', booking: 'ရက်ချိန်းယူရန်', partners: 'မိတ်ဖက်များ', community: 'အသိုင်းအဝိုင်း', myRes: '📅 ရက်ချိန်းများ', admin: '👑 အဓိက', stats: '📊 စာရင်းအင်း', logout: 'ထွက်ရန်', login: 'ဝင်ရောက်ရန်' },
-  km: { langSelect: 'ជ្រើសរើសភាសា', home: 'ទំព័រដើម', about: 'អំពីក្រុមហ៊ុន', services: 'សេវាកម្ម', interpretation: 'អ្នកបកប្រែជំនាញ', booking: 'កក់ការជួបពិភាក្សា', partners: 'ដៃគូ', community: 'សហគមន៍', myRes: '📅 ការកក់របស់ខ្ញុំ', admin: '👑 អ្នកគ្រប់គ្រង', stats: '📊 ស្ថិតិ', logout: 'ចាកចេញ', login: 'ចូល' },
-  mn: { langSelect: 'Хэл сонгох', home: 'Нүүр', about: 'Компанийн тухай', services: 'Үйлчилгээ', interpretation: 'Мэргэжлийн орчуулга', booking: 'Цаг захиалах', partners: 'Харилцагч', community: 'Бүлгэм', myRes: '📅 Миний захиалга', admin: '👑 Админ', stats: '📊 Статистик', logout: 'Гарах', login: 'Нэвтрэх' },
-  th: { langSelect: 'เลือกภาษา', home: 'หน้าแรก', about: 'เกี่ยวกับเรา', services: 'บริการ', interpretation: 'ล่ามมืออาชีพ', booking: 'นัดหมายแพทย์', partners: 'พันธมิตร', community: 'ชุมชน', myRes: '📅 การนัดหมายของฉัน', admin: '👑 ผู้ดูแลระบบ', stats: '📊 สถิติ', logout: 'ออกจากระบบ', login: 'เข้าสู่ระบบ' },
-  lo: { langSelect: 'ເລືອກພາສາ', home: 'ໜ້າທຳອິດ', about: 'ກ່ຽວກັບພວກເຮົາ', services: 'ບໍລິການ', interpretation: 'ລ່າມມືອາຊີບ', booking: 'ນັດໝາຍ', partners: 'ພັນທະມິດ', community: 'ຊຸມຊົນ', myRes: '📅 ການນັດໝາຍຂອງຂ້ອຍ', admin: '👑 ຜູ້ดูแลระบบ', stats: '📊 ສະຖິຕິ', logout: 'ອອກຈາກລະບົບ', login: 'ເຂົ້າสู่ລະບົບ' },
-  ne: { langSelect: 'भाषा छान्नुहोस्', home: 'गृहपृष्ठ', about: 'हाम्रो बारेमा', services: 'सेवाहरू', interpretation: 'व्यावसायिक दोभाषे', booking: 'अपोइन्टमेन्ट', partners: 'भागीदारहरू', community: 'समुदाय', myRes: '📅 मेरो अपोइन्टमेन्ट', admin: '👑 प्रशासक', stats: '📊 तथ्याङ्क', logout: 'लगआउट', login: 'लगइन' },
-  id: { langSelect: 'Pilih Bahasa', home: 'Beranda', about: 'Tentang Kami', services: 'Layanan', interpretation: 'Penerjemah Profesional', booking: 'Buat Janji', partners: 'Mitra', community: 'Komunitas', myRes: '📅 Janji Saya', admin: '👑 Admin', stats: '📊 Statistik', logout: 'Keluar', login: 'Masuk' },
-  si: { langSelect: 'භාෂාව තෝරන්න', home: 'මුල් පිටුව', about: 'අප ගැන', services: 'සේවා', interpretation: 'වෘත්තීය පරිවර්තක', booking: 'වෙන්කරවා ගැනීම', partners: 'පාර්ශවකරුවන්', community: 'ප්‍රජාව', myRes: '📅 මගේ වෙන්කිරීම්', admin: '👑 පරිපාලක', stats: '📊 සංඛ්‍යාලේඛන', logout: 'ලොග්අවුට්', login: 'ලොගින්' },
-  bn: { langSelect: 'ভাষা নির্বাচন', home: 'হোম', about: 'আমাদের সম্পর্কে', services: 'সেবাসমূহ', interpretation: 'পেশাদার দোভাষী', booking: 'অ্যাপয়েন্টমেন্ট', partners: 'পার্টনার', community: 'কম্যুনিটি', myRes: '📅 আমার বুকিং', admin: '👑 অ্যাডমিন', stats: '📊 পরিসংখ্যান', logout: 'লগআউট', login: 'লগইন' }
+  // 한국어 상단 메뉴 번역 - '제공 서비스'에서 '기업정보'로 명칭 및 전용 페이지 개편 반영
+  ko: { langSelect: '언어선택', home: '홈', about: '회사소개', services: '기업정보', interpretation: '전문통역', booking: '진료 예약', partners: '협력업체', community: '커뮤니티', myRes: '📅 예약내역', admin: '👑 관리자', stats: '📊 예약통계', logout: '로그아웃', login: '로그인' },
+  ja: { langSelect: '言語選択', home: 'ホーム', about: '会社紹介', services: '企業情報', interpretation: '専門通訳', booking: '診療予約', partners: 'パートナー', community: 'コミュニティ', myRes: '📅 予約履歴', admin: '👑 管理者', stats: '📊 予約統計', logout: 'ログアウト', login: 'ログイン' },
+  vi: { langSelect: 'Chọn ngôn ngữ', home: 'Trang chủ', about: 'Giới thiệu', services: 'Thông tin DN', interpretation: 'Thông dịch chuyên nghiệp', booking: 'Đặt lịch khám', partners: 'Đối tác', community: 'Cộng đồng', myRes: '📅 Lịch đặt', admin: '👑 Quản trị', stats: '📊 Thống kê', logout: 'Đăng xuất', login: 'Đăng nhập' },
+  en: { langSelect: 'Language', home: 'Home', about: 'About Us', services: 'Company Info', interpretation: 'Professional Interpretation', booking: 'Book Appointment', partners: 'Partners', community: 'Community', myRes: '📅 My Bookings', admin: '👑 Admin', stats: '📊 Stats', logout: 'Logout', login: 'Login' },
+  zh: { langSelect: '选择语言', home: '首页', about: '公司介绍', services: '企业信息', interpretation: '专业翻译', booking: '预约诊疗', partners: '合作伙伴', community: '社区', myRes: '📅 预约记录', admin: '👑 管理员', stats: '📊 统计', logout: '退出', login: '登录' },
+  ru: { langSelect: 'Выбор языка', home: 'Главная', about: 'О компании', services: 'Компании', interpretation: 'Проф. перевод', booking: 'Запись на прием', partners: 'Партнеры', community: 'Сообщество', myRes: '📅 Мои записи', admin: '👑 Админ', stats: '📊 Статистика', logout: 'Выйти', login: 'Войти' },
+  my: { langSelect: 'ဘာသာစကား', home: 'ပင်မစာမျက်နှာ', about: 'ကုမ္ပဏီအကြောင်း', services: 'ကုမ္ပဏီအချက်အလက်', interpretation: 'ကျွမ်းကျင်စကားပြန်', booking: 'ရက်ချိန်းယူရန်', partners: 'မိတ်ဖက်များ', community: 'အသိုင်းအဝိုင်း', myRes: '📅 ရက်ချိန်းများ', admin: '👑 အဓိက', stats: '📊 စာရင်းအင်း', logout: 'ထွက်ရန်', login: 'ဝင်ရောက်ရန်' },
+  km: { langSelect: 'ជ្រើសរើសភាសា', home: 'ទំព័រដើម', about: 'អំពីក្រុមហ៊ុន', services: 'ព័ត៌មានក្រុមហ៊ុន', interpretation: 'អ្នកបកប្រែជំនាញ', booking: 'កក់ការជួបពិភាក្សា', partners: 'ដៃគូ', community: 'សហគមន៍', myRes: '📅 ការកក់របស់ខ្ញុំ', admin: '👑 អ្នកគ្រប់គ្រង', stats: '📊 ស្ថិតិ', logout: 'ចាកចេញ', login: 'ចូល' },
+  mn: { langSelect: 'Хэл сонгох', home: 'Нүүр', about: 'Компанийн тухай', services: 'Компанийн мэдээлэл', interpretation: 'Мэргэжлийн орчуулга', booking: 'Цаг захиалах', partners: 'Харилцагч', community: 'Бүлгэм', myRes: '📅 Миний захиалга', admin: '👑 Админ', stats: '📊 Статистик', logout: 'Гарах', login: 'Нэвтрэх' },
+  th: { langSelect: 'เลือกภาษา', home: 'หน้าแรก', about: 'เกี่ยวกับเรา', services: 'ข้อมูลบริษัท', interpretation: 'ล่ามมืออาชีพ', booking: 'นัดหมายแพทย์', partners: 'พันธมิตร', community: 'ชุมชน', myRes: '📅 การนัดหมายของฉัน', admin: '👑 ผู้ดูแลระบบ', stats: '📊 สถิติ', logout: 'ออกจากระบบ', login: 'เข้าสู่ระบบ' },
+  lo: { langSelect: 'ເລືອກພາສາ', home: 'ໜ້າທຳອິດ', about: 'ກ່ຽວກັບພວກເຮົາ', services: 'ຂໍ້ມູນບໍລິສັດ', interpretation: 'ລ່າມມືອາຊີບ', booking: 'ນັດໝາຍ', partners: 'ພັນທະມິດ', community: 'ຊຸມຊົນ', myRes: '📅 ການນັດໝາຍຂອງຂ້ອຍ', admin: '👑 ຜູ້ดูแลระบบ', stats: '📊 ສະຖິຕິ', logout: 'ອອກຈາກລະບົບ', login: 'ເຂົ້າสู่ລະບົບ' },
+  ne: { langSelect: 'भाषा छान्नुहोस्', home: 'गृहपृष्ठ', about: 'हाम्रो बारेमा', services: 'कम्पनी जानकारी', interpretation: 'व्यावसायिक दोभाषे', booking: 'अपोइन्टमेन्ट', partners: 'भागीदारहरू', community: 'समुदाय', myRes: '📅 मेरो अपोइन्टमेन्ट', admin: '👑 प्रशासक', stats: '📊 तथ्याङ्क', logout: 'लगआउट', login: 'लगइन' },
+  id: { langSelect: 'Pilih Bahasa', home: 'Beranda', about: 'Tentang Kami', services: 'Info Perusahaan', interpretation: 'Penerjemah Profesional', booking: 'Buat Janji', partners: 'Mitra', community: 'Komunitas', myRes: '📅 Janji Saya', admin: '👑 Admin', stats: '📊 Statistik', logout: 'Keluar', login: 'Masuk' },
+  si: { langSelect: 'භාෂාව තෝරන්න', home: 'මුල් පිටුව', about: 'අප ගැන', services: 'සමාගම් තොරතුරු', interpretation: 'වෘත්තීය පරිවර්තක', booking: 'වෙන්කරවා ගැනීම', partners: 'පාර්ශවකරුවන්', community: 'ප්‍රජාව', myRes: '📅 මගේ වෙන්කිරීම්', admin: '👑 පරිපාලක', stats: '📊 සංඛ්‍යාලේඛන', logout: 'ලොග්අවුට්', login: 'ලොගින්' },
+  bn: { langSelect: 'ভাষা নির্বাচন', home: 'হোম', about: 'আমাদের সম্পর্কে', services: 'কোম্পানির তথ্য', interpretation: 'পেশাদার দোভাষী', booking: 'অ্যাপয়েন্টমেন্ট', partners: 'পার্টনার', community: 'কম্যুনিটি', myRes: '📅 আমার বুকিং', admin: '👑 অ্যাডমিন', stats: '📊 পরিসংখ্যান', logout: 'লগআউট', login: 'লগইন' }
 };
 
 /**
@@ -84,7 +84,8 @@ function applyNavTranslations(langCode) {
   // 2. 메인 네비게이션 메뉴 텍스트 번역 적용
   const menuHome = document.querySelector("#nav-menu a[href='/index.html']:not(#btn-partners)");
   const menuAbout = document.querySelector("#nav-menu a[href='/about.html']:not([href*='#'])");
-  const menuServices = document.querySelector("#nav-menu a[href='/about.html#services']:not(.btn-nav-booking)");
+  // 신규 기업정보 페이지(companies.html) 및 구형 해시 링크 호환 셀렉터 매핑
+  const menuServices = document.querySelector("#nav-menu a[href='/companies.html'], #nav-menu a[href='/about.html#services']:not(.btn-nav-booking)");
   const menuInterpretation = document.querySelector("#nav-menu a[href='/interpreters.html'], #nav-menu a[href='/about.html#services'].btn-nav-booking");
   const menuBooking = document.querySelector("#nav-menu a[href='/booking-lang.html']");
   // 신규 협력업체 페이지(partners.html) 및 기존 해시 링크 모두 지원하는 메뉴 셀렉터 매핑
@@ -102,7 +103,7 @@ function applyNavTranslations(langCode) {
   // 3. 모바일 상단 2단 가로 탭 바(시안 A) 텍스트 다국어 번역 동기화
   const qHome = document.querySelector("#nav-mobile-quick a[href='/index.html']");
   const qAbout = document.querySelector("#nav-mobile-quick a[href='/about.html']:not([href*='#'])");
-  const qServices = document.querySelector("#nav-mobile-quick a[href='/about.html#services']");
+  const qServices = document.querySelector("#nav-mobile-quick a[href='/companies.html'], #nav-mobile-quick a[href='/about.html#services']");
   const qInterpretation = document.querySelector("#nav-mobile-quick a[href='/interpreters.html']");
   const qBooking = document.querySelector("#nav-mobile-quick a[href='/booking-lang.html']");
   const qPartners = document.querySelector("#nav-mobile-quick a[href='/partners.html'], #nav-mobile-quick a[href='/index.html#partners']");
@@ -271,6 +272,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const isPartnersActive = isPartnersPage || (isIndexPage && isPartnersHash);
 
     const isAboutPage = currentPath.includes("about.html");
+    const isCompaniesPage = currentPath.includes("companies.html");
     const isServicesHash = currentHash === "#services";
     const isAboutActive = isAboutPage && !isServicesHash;
     const isServicesActive = isAboutPage && isServicesHash;
@@ -284,6 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
       let isActive = false;
       if (href === "/index.html" && isHomeActive) isActive = true;
       else if (href === "/about.html" && isAboutActive) isActive = true;
+      else if (href === "/companies.html" && isCompaniesPage) isActive = true;
       else if (href === "/about.html#services" && isServicesActive) isActive = true;
       else if (href === "/booking-lang.html" && isBookingActive) isActive = true;
       else if ((href === "/partners.html" || href === "/index.html#partners") && isPartnersActive) isActive = true;
@@ -559,7 +562,8 @@ document.addEventListener("DOMContentLoaded", () => {
             <h4>서비스 안내</h4>
             <ul>
               <li><a href="/about.html">회사소개</a></li>
-              <li><a href="/about.html#services">제공 서비스</a></li>
+              <!-- 공통 푸터 내 기업정보 전용 페이지 연결 링크 -->
+              <li><a href="/companies.html">기업정보</a></li>
               <!-- 공통 푸터 내 협력업체 전용 페이지 연결 링크 -->
               <li><a href="/partners.html">협력사 네트워크</a></li>
             </ul>

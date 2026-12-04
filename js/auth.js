@@ -1,9 +1,9 @@
-import { auth, db } from "./firebase-db.js?v=261127_1";
+import { auth, db } from "./firebase-db.js?v=261204_1";
 import {
   buildCountryLangSelectOptionsHtml,
   buildRolePermissions
-} from "./lang-config.js?v=261127_1";
-import { escapeHtml } from "./common-utils.js?v=261127_1";
+} from "./lang-config.js?v=261204_1";
+import { escapeHtml } from "./common-utils.js?v=261204_1";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -1629,6 +1629,7 @@ function initAuthModule() {
             hasStats: mapped.hasStats,
             hasAds: mapped.hasAds,
             hasPartners: mapped.hasPartners,
+            hasCompanies: mapped.hasCompanies,
             hasInterpreters: mapped.hasInterpreters,
             hasCommunitySettings: mapped.hasCommunitySettings
           };

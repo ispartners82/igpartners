@@ -1,4 +1,4 @@
-import { db, auth } from "./firebase-db.js?v=261127_1";
+import { db, auth } from "./firebase-db.js?v=261204_1";
 // 15개국어 및 권한 공통 기준 데이터 모듈 임포트
 import {
   LANG_LIST,
@@ -8,7 +8,7 @@ import {
   normalizeUserLangKey,
   DEFAULT_AVAILABLE_ROLES,
   buildRolePermissions
-} from "./lang-config.js?v=261127_1";
+} from "./lang-config.js?v=261204_1";
 // 공통 보안 이스케이프, 이미지 압축, 페이지네이션, 드래그 정렬, 솔라피 헤더 모듈 임포트
 import {
   escapeHtml,
@@ -19,9 +19,9 @@ import {
   initTableDragReorder,
   createSolapiAuthHeader,
   formatInterpretationBadge
-} from "./common-utils.js?v=261127_1";
+} from "./common-utils.js?v=261204_1";
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
-import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261127_1";
+import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261204_1";
 import { 
   collection, 
   query, 
@@ -211,6 +211,8 @@ function initPage() {
   const tabAds = document.getElementById("tab-ads");
   // 협력업체 CRUD 관리 탭 버튼 및 패널 요소 캐싱
   const tabPartners = document.getElementById("tab-partners");
+  // 기업정보 CRUD 관리 탭 버튼 및 패널 요소 캐싱
+  const tabCompanies = document.getElementById("tab-companies");
   // 전문 의료 통역 관리 탭 버튼 및 콘텐츠 패널 요소 캐싱
   const tabInterpreters = document.getElementById("tab-interpreters");
   // 가입 회원 대상 문자발송 전용 탭 버튼 및 콘텐츠 패널 요소 캐싱
@@ -219,11 +221,14 @@ function initPage() {
   const contentUsers = document.getElementById("content-users");
   const contentAds = document.getElementById("content-ads");
   const contentPartners = document.getElementById("content-partners");
+  const contentCompanies = document.getElementById("content-companies");
   const contentInterpreters = document.getElementById("content-interpreters");
   const contentSms = document.getElementById("content-sms");
 
   const userList = document.getElementById("user-list");
   const btnRefreshUsers = document.getElementById("btn-refresh-users");
+  // 예약 목록 전용 페이지네이션 컨테이너 DOM 요소
+  const reservationsPagination = document.getElementById("reservations-pagination");
   // 회원 목록 전용 페이지네이션 컨테이너 DOM 요소
   const usersPagination = document.getElementById("users-pagination");
 
@@ -242,6 +247,11 @@ function initPage() {
   let unsubscribe = null;
   // 예약 개수 제한 필터: 로컬 상태 보존 관리 변수 정의 (기본값: 10개)
   let currentLimit = parseInt(localStorage.getItem("admin_reservation_limit") || "10", 10);
+  // 예약 목록 현재 페이지 번호 관리 상태 변수 (기본값: 1페이지)
+  let currentReservationPage = 1;
+  // 전체 예약 원본 및 필터링된 예약 메모리 캐시 배열 (언어 타일/드롭다운/검색/페이지 이동 시 즉시 렌더링용)
+  let allLoadedReservations = [];
+  let cachedFilteredReservations = [];
   // 회원 개수 제한 필터: 로컬 상태 보존 관리 변수 정의 (기본값: 10개)
   let currentLimitUsers = parseInt(localStorage.getItem("admin_user_limit") || "10", 10);
   // 회원 목록 현재 페이지 번호 관리 상태 변수 (기본값: 1페이지)
@@ -254,6 +264,8 @@ function initPage() {
   let currentUserSearchQuery = "";
   // 예약 언어 필터: 동적 필터링 제어 상태 변수 (기본값: "all" 전체보기)
   let currentLangFilter = localStorage.getItem("admin_reservation_lang_filter") || "all";
+  // 예약 상태 카드 클릭 필터 상태 변수 ("all" | "pending" | "confirmed" | "cancelled")
+  let currentStatusFilter = "all";
   // 예약 검색 필터] 실시간 검색어 상태 변수 (기본값: 빈 문자열)
   let currentSearchQuery = "";
 
@@ -263,6 +275,23 @@ function initPage() {
     if (statPending) statPending.textContent = pending;
     if (statConfirmed) statConfirmed.textContent = confirmed;
     if (statCancelled) statCancelled.textContent = cancelled;
+  }
+
+  /**
+   * 예약 목록 페이지네이션 컨트롤러 렌더링 함수
+   * @param {number} totalItems - 필터링된 전체 예약 건수
+   * @param {number} itemsPerPage - 페이지당 노출 개수
+   * @param {number} currentPage - 현재 선택된 페이지 번호
+   * @param {function} onPageChange - 페이지 변경 시 호출되는 콜백 함수
+   */
+  function renderReservationsPagination(totalItems, itemsPerPage, currentPage, onPageChange) {
+    renderPaginationControls(reservationsPagination, {
+      totalItems,
+      itemsPerPage,
+      currentPage,
+      infoPrefix: "전체",
+      onPageChange
+    });
   }
 
   // 렌더링 전용 함수 정의 (상단 상태 카드 및 국가별 타일 통계는 항상 전체 예약 목록 allItems 기준으로 고정 집계)
@@ -295,7 +324,7 @@ function initPage() {
     // 상단 4대 요약 통계 카드(전체 예약, 대기 중, 예약 확정, 예약 취소)를 전체 데이터 기준으로 고정 업데이트합니다.
     updateStats(totalCount, pendingCount, confirmedCount, cancelledCount);
 
-    // 선택언어별 예약수 타일 렌더링 (#admin-lang-stats)
+    // 선택언어별 예약수 타일 렌더링 (#admin-lang-stats, 클릭 시 해당 언어 예약만 필터링)
     const langStatsContainer = document.getElementById("admin-lang-stats");
     if (langStatsContainer) {
       let html = "";
@@ -304,8 +333,9 @@ function initPage() {
         const style = LANG_STYLE_MAP[key] || { flag: "🌐", color: "#ffffff", border: "rgba(255, 255, 255, 0.2)" };
         const label = l.koName || key;
         const count = langCounts[key] || 0;
+        const isTileActive = currentLangFilter === key ? "active" : "";
         html += `
-          <div class="lang-stat-tile" style="border-color: ${style.border};">
+          <div class="lang-stat-tile ${isTileActive}" data-res-lang="${key}" title="${escapeHtml(label)} 예약만 보기 (다시 클릭 시 전체 보기)" style="--tile-accent: ${style.color}; color: ${style.color}; border-color: ${style.border};">
             <span class="lang-tile-title" style="color: ${style.color};">${style.flag} ${escapeHtml(label)}</span>
             <span class="lang-tile-value" style="color: ${style.color};">${count}<small>명</small></span>
           </div>
@@ -314,14 +344,28 @@ function initPage() {
       langStatsContainer.innerHTML = html;
     }
 
-    if (items.length === 0) {
+    const totalReservations = items.length;
+    if (totalReservations === 0) {
       // '통역요청' 컬럼이 추가되어 전체 컬럼 개수가 19개로 변경됨에 따라 빈 테이블 노출 시 colspan을 19로 수정
       // 검색 또는 언어 필터 결과 행이 0건이더라도 상단 전체 통계는 0으로 초기화하지 않고 전체 수치를 그대로 유지합니다.
-      reservationList.innerHTML = `<tr><td colspan="19" class="table-empty">현재 등록된 예약 내역이 없습니다.</td></tr>`;
+      const emptyMessage = statsItems.length > 0
+        ? "선택한 상태, 언어 또는 검색 조건에 일치하는 예약 내역이 없습니다."
+        : "현재 등록된 예약 내역이 없습니다.";
+      reservationList.innerHTML = `<tr><td colspan="19" class="table-empty">${emptyMessage}</td></tr>`;
+      if (reservationsPagination) reservationsPagination.innerHTML = "";
       return;
     }
 
-    items.forEach((data) => {
+    // 현재 페이지 번호 유효 범위 자동 보정 및 페이지별 슬라이스 추출
+    const totalPages = Math.ceil(totalReservations / currentLimit) || 1;
+    if (currentReservationPage > totalPages) currentReservationPage = totalPages;
+    if (currentReservationPage < 1) currentReservationPage = 1;
+
+    const startIndex = (currentReservationPage - 1) * currentLimit;
+    const endIndex = startIndex + currentLimit;
+    const pageItems = items.slice(startIndex, endIndex);
+
+    pageItems.forEach((data) => {
       const docId = escapeHtml(data.id);
 
       // 테이블 행 생성
@@ -430,14 +474,41 @@ function initPage() {
 
       reservationList.appendChild(tr);
     });
+
+    // 예약 목록 하단 페이지네이션 바 컨트롤러 렌더링
+    renderReservationsPagination(totalReservations, currentLimit, currentReservationPage, (newPage) => {
+      currentReservationPage = newPage;
+      renderReservations(items, statsItems);
+    });
   }
 
-  // 예약 목록 언어 + 검색어 통합 필터링 헬퍼 (초기 로컬/실시간 스냅샷/오류 폴백 3곳에서 공통 사용)
-  function filterReservations(items = []) {
-    const result = currentLangFilter !== "all"
-      ? items.filter((item) => item.lang === currentLangFilter)
-      : items;
+  /**
+   * 메모리 캐시된 전체 예약 데이터에 언어/검색 필터를 적용하여 즉시 재렌더링하는 헬퍼 함수
+   * @param {boolean} resetPage - true인 경우 1페이지로 초기화
+   */
+  function applyReservationFiltersAndRender(resetPage = false) {
+    if (resetPage) {
+      currentReservationPage = 1;
+    }
+    cachedFilteredReservations = filterReservations(allLoadedReservations);
+    renderReservations(cachedFilteredReservations, allLoadedReservations);
+  }
 
+  // 예약 목록 상태 + 언어 + 검색어 통합 필터링 헬퍼 (초기 로컬/실시간 스냅샷/오류 폴백 3곳에서 공통 사용)
+  function filterReservations(items = []) {
+    let result = items;
+
+    // 1. 상단 예약 상태 카드 필터 적용 (전체/대기중/예약확정/예약취소)
+    if (currentStatusFilter !== "all") {
+      result = result.filter((item) => (item.status || "pending") === currentStatusFilter);
+    }
+
+    // 2. 선택언어(국가) 필터 적용
+    if (currentLangFilter !== "all") {
+      result = result.filter((item) => item.lang === currentLangFilter);
+    }
+
+    // 3. 검색어 필터 적용
     if (!currentSearchQuery) return result;
 
     return result.filter((item) => {
@@ -475,10 +546,10 @@ function initPage() {
         console.error("Initial local storage parse failed:", e);
       }
       if (initialLocalItems.length > 0) {
-        const filteredLocal = filterReservations(initialLocalItems);
-        const sortedLocal = [...filteredLocal].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-        // 제한 수량만큼 잘라내어 초기 렌더링 (전체 목록 전달)
-        renderReservations(sortedLocal.slice(0, currentLimit), initialLocalItems);
+        allLoadedReservations = [...initialLocalItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        cachedFilteredReservations = filterReservations(allLoadedReservations);
+        // 페이지네이션이 적용된 전체 필터 목록과 전체 원본 목록 전달
+        renderReservations(cachedFilteredReservations, allLoadedReservations);
       }
     }
 
@@ -535,11 +606,12 @@ function initPage() {
         console.error("Failed to sync sortedItems to local_reservations:", e);
       }
 
-      // 5. 선택 언어 및 검색어로 최종 클라이언트 필터링
-      const filteredItems = filterReservations(sortedItems);
+      // 5. 전체 예약 메모리 캐시 갱신 및 선택 언어/검색어로 최종 클라이언트 필터링
+      allLoadedReservations = sortedItems;
+      cachedFilteredReservations = filterReservations(allLoadedReservations);
 
-      // 6. 렌더링 호출 (지정된 limit 크기만큼 최종 슬라이스하고 전체 목록 sortedItems 전달)
-      renderReservations(filteredItems.slice(0, currentLimit), sortedItems);
+      // 6. 렌더링 호출 (현재 페이지 기준 슬라이스 및 페이지네이션은 renderReservations 내부에서 처리)
+      renderReservations(cachedFilteredReservations, allLoadedReservations);
 
     }, (error) => {
       console.warn("Firestore listener failed. Showing local storage data only.", error);
@@ -553,10 +625,10 @@ function initPage() {
         }
       } catch (e) {}
 
-      const filteredLocal = filterReservations(localItems);
-      const finalItems = [...filteredLocal].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      // 제한 수량만큼 잘라내어 렌더링 (전체 목록 전달)
-      renderReservations(finalItems.slice(0, currentLimit), localItems);
+      allLoadedReservations = [...localItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      cachedFilteredReservations = filterReservations(allLoadedReservations);
+      // 페이지네이션이 적용된 전체 필터 목록과 전체 원본 목록 전달
+      renderReservations(cachedFilteredReservations, allLoadedReservations);
     });
   }
 
@@ -716,8 +788,9 @@ function initPage() {
     }
   });
 
-  // 새로고침 버튼
+  // 새로고침 버튼 (1페이지로 초기화 후 실시간 목록 재조회)
   btnRefresh.addEventListener("click", () => {
+    currentReservationPage = 1;
     loadReservations(false);
   });
 
@@ -775,7 +848,7 @@ function initPage() {
     }
   });
 
-  // 예약 개수 제한 필터: 드롭다운 select 요소 바인딩 및 초기값 로컬스토리지 동기화
+  // 예약 개수 제한 필터: 드롭다운 select 요소 바인딩 및 초기값 로컬스토리지 동기화 (메모리 캐시 기반 즉시 재렌더링)
   const selectLimit = document.getElementById("select-limit-count");
   if (selectLimit) {
     // 저장된 수치가 있으면 드롭다운 초기값으로 자동 적용
@@ -784,7 +857,12 @@ function initPage() {
     selectLimit.addEventListener("change", (e) => {
       currentLimit = parseInt(e.target.value, 10);
       localStorage.setItem("admin_reservation_limit", currentLimit.toString());
-      loadReservations(false); // 필터 선택값 변경 시 즉각 Firestore limit 재조회 및 렌더링
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
     });
   }
 
@@ -797,7 +875,91 @@ function initPage() {
     selectLangFilter.addEventListener("change", (e) => {
       currentLangFilter = e.target.value;
       localStorage.setItem("admin_reservation_lang_filter", currentLangFilter);
-      loadReservations(false); // 언어 선택값 변경 시 즉각 예약 목록 재조회 및 렌더링
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
+    });
+  }
+
+  // 예약 내역 상단 4대 상태 요약 카드(전체 예약, 대기 중, 예약 확정, 예약 취소) 선택 강조 클래스 동기화 함수
+  const resStatusStatsEl = document.getElementById("admin-res-status-stats");
+  function syncReservationStatusCardActive() {
+    if (!resStatusStatsEl) return;
+    resStatusStatsEl.querySelectorAll(".stat-card[data-res-status]").forEach((card) => {
+      const cardStatus = card.getAttribute("data-res-status") || "all";
+      card.classList.toggle("active", cardStatus === currentStatusFilter);
+    });
+  }
+
+  // 예약 내역 상단 4대 상태 요약 카드 클릭 시 해당 상태 예약만 필터링하는 이벤트 위임 바인딩
+  if (resStatusStatsEl) {
+    syncReservationStatusCardActive();
+    resStatusStatsEl.addEventListener("click", (e) => {
+      const clickedCard = e.target.closest(".stat-card[data-res-status]");
+      if (!clickedCard) return;
+
+      const selectedStatus = clickedCard.getAttribute("data-res-status") || "all";
+
+      if (selectedStatus === "all") {
+        // '전체 예약' 카드 클릭 시 상태 필터와 언어 필터를 모두 전체로 초기화하여 전체 목록을 즉시 노출
+        currentStatusFilter = "all";
+        currentLangFilter = "all";
+        localStorage.setItem("admin_reservation_lang_filter", "all");
+        if (selectLangFilter) {
+          selectLangFilter.value = "all";
+        }
+      } else if (currentStatusFilter === selectedStatus) {
+        // 이미 활성화된 상태 카드를 다시 클릭한 경우 상태 필터만 전체 상태로 복원
+        currentStatusFilter = "all";
+      } else {
+        currentStatusFilter = selectedStatus;
+      }
+
+      // 상단 4개 상태 카드의 선택 강조(.active) 클래스 즉시 갱신
+      syncReservationStatusCardActive();
+
+      // 메모리 캐시를 활용하여 DB 추가 읽기 비용 없이 1페이지부터 즉시 필터링 렌더링 수행
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
+    });
+  }
+
+  // 예약 내역 상단 선택언어별 통계 타일 클릭 시 해당 언어 예약만 리스트에 표시하는 이벤트 위임 바인딩
+  const resLangStatsEl = document.getElementById("admin-lang-stats");
+  if (resLangStatsEl) {
+    resLangStatsEl.addEventListener("click", (e) => {
+      const clickedTile = e.target.closest(".lang-stat-tile[data-res-lang]");
+      if (!clickedTile) return;
+
+      const selectedLang = clickedTile.getAttribute("data-res-lang") || "all";
+
+      // 이미 활성화된 언어 타일을 다시 클릭한 경우 전체 보기로 복원
+      if (selectedLang === "all" || currentLangFilter === selectedLang) {
+        currentLangFilter = "all";
+      } else {
+        currentLangFilter = selectedLang;
+      }
+
+      // 로컬스토리지 및 하단 언어 필터 드롭다운(#select-lang-filter)과 양방향 동기화
+      localStorage.setItem("admin_reservation_lang_filter", currentLangFilter);
+      if (selectLangFilter) {
+        selectLangFilter.value = currentLangFilter;
+      }
+
+      // 메모리 캐시를 활용하여 DB 추가 읽기 비용 없이 1페이지부터 즉시 필터링 렌더링 수행
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false);
+      }
     });
   }
 
@@ -808,7 +970,12 @@ function initPage() {
   function executeSearch() {
     if (inputSearchReservations) {
       currentSearchQuery = inputSearchReservations.value.toLowerCase().trim();
-      loadReservations(false); // 입력한 검색어로 목록 갱신
+      if (allLoadedReservations.length > 0) {
+        applyReservationFiltersAndRender(true);
+      } else {
+        currentReservationPage = 1;
+        loadReservations(false); // 입력한 검색어로 목록 갱신
+      }
     }
   }
 
@@ -888,6 +1055,11 @@ function initPage() {
     if (tabPartners) {
       tabPartners.style.display = (permissions.hasPartners || isSuper) ? "inline-block" : "none";
     }
+    // 기업정보관리 탭 권한 노출 제어 (hasCompanies 권한 또는 최고관리자 권한)
+    const tabCompaniesEl = document.getElementById("tab-companies");
+    if (tabCompaniesEl) {
+      tabCompaniesEl.style.display = (permissions.hasCompanies || isSuper) ? "inline-block" : "none";
+    }
     // 전문통역 관리 탭 권한 노출 제어 (hasInterpreters 권한 또는 최고관리자 권한)
     if (tabInterpreters) {
       tabInterpreters.style.display = (permissions.hasInterpreters || isSuper) ? "inline-block" : "none";
@@ -901,6 +1073,8 @@ function initPage() {
       } else if (activeTab.id === "tab-ads" && !permissions.hasAds) {
         if (tabReservations) tabReservations.click();
       } else if (activeTab.id === "tab-partners" && !permissions.hasPartners) {
+        if (tabReservations) tabReservations.click();
+      } else if (activeTab.id === "tab-companies" && !permissions.hasCompanies) {
         if (tabReservations) tabReservations.click();
       } else if (activeTab.id === "tab-interpreters" && !permissions.hasInterpreters) {
         if (tabReservations) tabReservations.click();
@@ -1031,6 +1205,8 @@ function initPage() {
             tabAds.click();
           } else if (tabPartners && tabPartners.style.display !== "none") {
             tabPartners.click();
+          } else if (tabCompanies && tabCompanies.style.display !== "none") {
+            tabCompanies.click();
           } else if (tabInterpreters && tabInterpreters.style.display !== "none") {
             tabInterpreters.click();
           } else if (permissions.hasRoles && tabUsers) {
@@ -1118,8 +1294,8 @@ function initPage() {
   // 탭 전환 시 메뉴 영역 랙 및 깜빡임(Layout Shift)을 방지하는 통합 탭 스위칭 헬퍼 함수
   function switchTabSeamlessly(activeBtn, activeContent, tabStorageKey, fetchCallback) {
     // 1. 모든 탭 버튼 및 패널 스위칭 처리 (메뉴는 고정되고 내용만 즉각 변경됨)
-    const tabs = [tabReservations, tabClinics, tabUsers, tabPermissions, tabSms, tabAds, tabPartners, tabInterpreters];
-    const contents = [contentReservations, contentClinics, contentUsers, contentPermissions, contentSms, contentAds, contentPartners, contentInterpreters];
+    const tabs = [tabReservations, tabClinics, tabUsers, tabPermissions, tabSms, tabAds, tabPartners, tabCompanies, tabInterpreters];
+    const contents = [contentReservations, contentClinics, contentUsers, contentPermissions, contentSms, contentAds, contentPartners, contentCompanies, contentInterpreters];
 
     tabs.forEach(t => { if (t) t.classList.remove("active"); });
     contents.forEach(c => { if (c) c.style.display = "none"; });
@@ -1210,6 +1386,15 @@ function initPage() {
       tabPartners.addEventListener("click", () => {
         switchTabSeamlessly(tabPartners, contentPartners, "tab-partners", () => {
           loadAdminPartners();
+        });
+      });
+    }
+
+    // 기업정보관리 탭 클릭 시 스위칭 및 목록 로드
+    if (tabCompanies) {
+      tabCompanies.addEventListener("click", () => {
+        switchTabSeamlessly(tabCompanies, contentCompanies, "tab-companies", () => {
+          loadCompanies();
         });
       });
     }
@@ -1329,7 +1514,7 @@ function initPage() {
         let needsMigration = snap.empty;
         if (!snap.empty) {
           const superAdminSnap = await getDoc(doc(db, "roles", "super_admin"));
-          if (!superAdminSnap.exists() || superAdminSnap.data().isAdmin === undefined || superAdminSnap.data().hasAds === undefined || superAdminSnap.data().hasPartners === undefined || superAdminSnap.data().hasSms === undefined || superAdminSnap.data().hasCommunitySettings === undefined) {
+          if (!superAdminSnap.exists() || superAdminSnap.data().isAdmin === undefined || superAdminSnap.data().hasAds === undefined || superAdminSnap.data().hasPartners === undefined || superAdminSnap.data().hasCompanies === undefined || superAdminSnap.data().hasSms === undefined || superAdminSnap.data().hasCommunitySettings === undefined) {
             needsMigration = true;
           }
         }
@@ -1353,6 +1538,7 @@ function initPage() {
                 hasSms: r.hasSms,
                 hasAds: r.hasAds,
                 hasPartners: r.hasPartners,
+                hasCompanies: r.hasCompanies,
                 hasInterpreters: r.hasInterpreters,
                 hasCommunitySettings: r.hasCommunitySettings,
                 createdAt: new Date().toISOString()
@@ -1369,6 +1555,7 @@ function initPage() {
                 hasSms: existingData.hasSms !== undefined ? existingData.hasSms : (r.hasSms || false),
                 hasAds: existingData.hasAds !== undefined ? existingData.hasAds : r.hasAds,
                 hasPartners: existingData.hasPartners !== undefined ? existingData.hasPartners : (r.hasPartners || false),
+                hasCompanies: existingData.hasCompanies !== undefined ? existingData.hasCompanies : (r.hasCompanies || false),
                 hasInterpreters: existingData.hasInterpreters !== undefined ? existingData.hasInterpreters : (r.hasInterpreters || false),
                 hasCommunitySettings: existingData.hasCommunitySettings !== undefined ? existingData.hasCommunitySettings : (r.hasCommunitySettings || false)
               });
@@ -1436,6 +1623,8 @@ function initPage() {
             <td>${makeToggleHTML(roleKey, "hasAds", roleData.hasAds, false)}</td>
             <!-- 사용자 요청 - 광고배너관리 바로 오른쪽에 협력업체관리 권한 컬럼 스위치 신설 -->
             <td>${makeToggleHTML(roleKey, "hasPartners", roleData.hasPartners !== undefined ? roleData.hasPartners : (roleData.hasAds || lockAdmin), false)}</td>
+            <!-- 협력업체관리 바로 오른쪽에 기업정보관리 권한 컬럼 스위치 신설 -->
+            <td>${makeToggleHTML(roleKey, "hasCompanies", roleData.hasCompanies !== undefined ? roleData.hasCompanies : lockAdmin, false)}</td>
             <!-- 등급권한관리 권한 컬럼 스위치 -->
             <td>${makeToggleHTML(roleKey, "hasRoles", roleData.hasRoles, lockAdmin)}</td>
             <!-- 전문통역관리 권한 컬럼 스위치 (헤더와 1:1 일치 복원) -->
@@ -2205,6 +2394,7 @@ function initPage() {
           hasClinics: false,
           hasAds: false,
           hasPartners: false,
+          hasCompanies: false,
           hasRoles: false,
           hasInterpreters: false,
           hasPermissions: false,
@@ -5075,6 +5265,442 @@ function initPage() {
 
   // 탭 클릭 시 리소스 전역 로드 연동을 위해 window 스코프 배포
   window.loadAds = loadAds;
+
+  // ==========================================================================
+  // 기업정보관리(companies 컬렉션) CRUD 및 다중 이미지 슬라이드·드래그 순서 변경 로직
+  // ==========================================================================
+  const companyManageForm = document.getElementById("company-manage-form");
+  const companyUrlsContainer = document.getElementById("company-urls-container");
+  const btnAddCompanyUrl = document.getElementById("btn-add-company-url");
+  const adminCompanyList = document.getElementById("admin-company-list");
+  const companyEditId = document.getElementById("company-edit-id");
+  const companyFormTitle = document.getElementById("company-form-title");
+  const btnCancelCompanyEdit = document.getElementById("btn-cancel-company-edit");
+  const btnSubmitCompany = document.getElementById("btn-submit-company");
+
+  // 기업정보 페이지 SWR 로컬 캐시 무효화 헬퍼 함수
+  const invalidateCompaniesCache = () => {
+    try {
+      localStorage.removeItem("cached_companies_data");
+    } catch (e) {
+      console.warn("기업정보 캐시 무효화 경고:", e);
+    }
+  };
+
+  // 기업정보 폼의 이미지 URL 행 생성 헬퍼 함수 (파일 업로드 + 48x48 실시간 썸네일 미리보기 포함)
+  const createCompanyUrlRow = (urlValue = "") => {
+    const row = document.createElement("div");
+    row.className = "company-url-row";
+    row.style.display = "flex";
+    row.style.gap = "0.75rem";
+    row.style.alignItems = "center";
+    row.style.flexWrap = "wrap";
+    row.style.background = "rgba(255, 255, 255, 0.02)";
+    row.style.padding = "8px 12px";
+    row.style.borderRadius = "8px";
+    row.style.border = "1px solid rgba(255, 255, 255, 0.05)";
+    row.style.width = "100%";
+
+    const safeUrlValue = escapeHtml(sanitizeUrl(urlValue, ""));
+    const hasImage = urlValue.trim() !== "";
+    const imgDisplay = hasImage ? "block" : "none";
+
+    row.innerHTML = `
+      <div class="company-thumbnail-container" style="width: 48px; height: 48px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <img class="company-thumbnail-img" src="${safeUrlValue}" style="width: 100%; height: 100%; object-fit: cover; display: ${imgDisplay};">
+        <span class="company-thumbnail-placeholder" style="font-size: 0.65rem; color: rgba(255,255,255,0.3); display: ${hasImage ? "none" : "block"};">No Img</span>
+      </div>
+      <input type="text" class="company-image-url" required value="${escapeHtml(urlValue)}" placeholder="웹 이미지 주소(URL) 또는 우측 파일 업로드 이용" style="padding: 0.6rem; font-size: 0.85rem; flex-grow: 1; min-width: 180px;">
+      <div style="display: flex; gap: 0.35rem; align-items: center;">
+        <label class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.6rem 0.8rem; min-width: auto; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;">
+          📁 파일 선택
+          <input type="file" class="company-file-input" accept="image/*" style="display: none;">
+        </label>
+        <button type="button" class="btn btn-secondary btn-remove-company-url" style="font-size: 0.75rem; padding: 0.6rem; min-width: auto; background: rgba(244, 63, 94, 0.1); color: #fda4af; border-color: rgba(244,63,94,0.3);">&times;</button>
+      </div>
+    `;
+
+    // URL 입력값 변경 시 실시간 썸네일 미리보기 동기화
+    const urlInput = row.querySelector(".company-image-url");
+    const thumbnailImg = row.querySelector(".company-thumbnail-img");
+    const placeholder = row.querySelector(".company-thumbnail-placeholder");
+
+    const updatePreview = () => {
+      const val = urlInput.value.trim();
+      if (val) {
+        thumbnailImg.src = val;
+        thumbnailImg.style.display = "block";
+        placeholder.style.display = "none";
+      } else {
+        thumbnailImg.src = "";
+        thumbnailImg.style.display = "none";
+        placeholder.style.display = "block";
+      }
+    };
+
+    urlInput.addEventListener("input", updatePreview);
+    urlInput.addEventListener("change", updatePreview);
+
+    return row;
+  };
+
+  // 기업정보 이미지 URL 행 추가 버튼 이벤트
+  if (btnAddCompanyUrl && companyUrlsContainer) {
+    btnAddCompanyUrl.addEventListener("click", () => {
+      companyUrlsContainer.appendChild(createCompanyUrlRow());
+    });
+  }
+
+  // 기업정보 이미지 URL 행 삭제·실시간 미리보기·파일 압축 업로드 이벤트 위임
+  if (companyUrlsContainer) {
+    // 1) 초기 정적 행의 URL 입력 미리보기 이벤트 바인딩
+    companyUrlsContainer.addEventListener("input", (e) => {
+      if (e.target.classList.contains("company-image-url")) {
+        const row = e.target.closest(".company-url-row");
+        const thumbnailImg = row ? row.querySelector(".company-thumbnail-img") : null;
+        const placeholder = row ? row.querySelector(".company-thumbnail-placeholder") : null;
+        const val = e.target.value.trim();
+        if (thumbnailImg && placeholder) {
+          if (val) {
+            thumbnailImg.src = val;
+            thumbnailImg.style.display = "block";
+            placeholder.style.display = "none";
+          } else {
+            thumbnailImg.src = "";
+            thumbnailImg.style.display = "none";
+            placeholder.style.display = "block";
+          }
+        }
+      }
+    });
+
+    // 2) 행 삭제 버튼 클릭 처리 (최소 1개 유지)
+    companyUrlsContainer.addEventListener("click", (e) => {
+      if (e.target.classList.contains("btn-remove-company-url")) {
+        const rows = companyUrlsContainer.querySelectorAll(".company-url-row");
+        if (rows.length <= 1) {
+          alert("기업정보 카드 슬라이드를 위해 최소 1개 이상의 이미지 주소가 필요합니다.");
+          return;
+        }
+        e.target.closest(".company-url-row").remove();
+      }
+    });
+
+    // 3) 로컬 이미지 파일 선택 시 압축 후 Base64 데이터 URL로 자동 변환
+    companyUrlsContainer.addEventListener("change", async (e) => {
+      if (e.target.classList.contains("company-file-input")) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const row = e.target.closest(".company-url-row");
+        const urlInput = row.querySelector(".company-image-url");
+        const labelNode = e.target.closest("label");
+
+        const originalLabel = labelNode.innerHTML;
+        labelNode.style.pointerEvents = "none";
+        labelNode.innerHTML = "⌛ 변환 중...";
+
+        try {
+          const compressedBase64 = await compressImage(file, 500);
+          urlInput.value = compressedBase64;
+
+          const thumbnailImg = row.querySelector(".company-thumbnail-img");
+          const placeholder = row.querySelector(".company-thumbnail-placeholder");
+          if (thumbnailImg && placeholder) {
+            thumbnailImg.src = compressedBase64;
+            thumbnailImg.style.display = "block";
+            placeholder.style.display = "none";
+          }
+        } catch (error) {
+          console.error("기업정보 이미지 압축 오류:", error);
+          alert("이미지 변환 도중 에러가 발생했습니다: " + error.message);
+        } finally {
+          labelNode.style.pointerEvents = "auto";
+          labelNode.innerHTML = originalLabel;
+        }
+      }
+    });
+  }
+
+  // 드래그 순서 변경 동기화를 위한 기업정보 메모리 캐시 배열
+  let currentLoadedCompanies = [];
+
+  // 1) Firestore 'companies' 컬렉션 목록 조회 및 테이블 렌더링 (Read)
+  async function loadCompanies() {
+    if (!adminCompanyList) return;
+
+    if (!adminCompanyList.children || adminCompanyList.children.length === 0 || adminCompanyList.innerHTML.includes("table-loading")) {
+      adminCompanyList.innerHTML = `<tr><td colspan="6" class="table-loading">기업정보 데이터를 불러오는 중입니다...</td></tr>`;
+    }
+
+    try {
+      const q = query(collection(db, "companies"), orderBy("order", "asc"));
+      const querySnapshot = await getDocs(q);
+
+      if (querySnapshot.empty) {
+        adminCompanyList.innerHTML = `<tr><td colspan="6" class="table-empty">등록된 기업정보가 없습니다.</td></tr>`;
+        currentLoadedCompanies = [];
+        return;
+      }
+
+      // order 필드 누락 문서가 있을 경우 자동 순번 부여
+      let needsMigration = false;
+      querySnapshot.forEach((docSnap) => {
+        if (docSnap.data().order === undefined) {
+          needsMigration = true;
+        }
+      });
+
+      if (needsMigration) {
+        let tempOrder = 1;
+        for (const docSnap of querySnapshot.docs) {
+          await updateDoc(doc(db, "companies", docSnap.id), { order: tempOrder++ });
+        }
+        loadCompanies();
+        return;
+      }
+
+      currentLoadedCompanies = [];
+      let html = "";
+
+      querySnapshot.forEach((docSnap) => {
+        currentLoadedCompanies.push({
+          id: docSnap.id,
+          ...docSnap.data()
+        });
+      });
+
+      currentLoadedCompanies.forEach((company) => {
+        const safeId = escapeHtml(company.id);
+        const imagesCount = Array.isArray(company.images) ? company.images.length : 0;
+        const intervalSec = company.slideInterval ? company.slideInterval / 1000 : 4;
+
+        html += `
+          <tr data-id="${safeId}" data-order="${Number(company.order) || 0}" class="company-drag-row" draggable="true">
+            <td style="text-align: center; font-weight: 700; color: #00f3ff; white-space: nowrap;">
+              <span class="ad-drag-handle" title="마우스로 드래그하여 순서 변경">⋮⋮</span>
+              <span class="company-order-num">${Number(company.order) || 0}</span>
+            </td>
+            <td style="font-weight: 700; color: #00f3ff;">${escapeHtml(company.name || company.tag || "")}</td>
+            <td>${escapeHtml(company.subtitle || company.title || "")}</td>
+            <td><span class="badge" style="background: rgba(99, 102, 241, 0.2); border: 1px solid rgba(99, 102, 241, 0.4); color: #a5b4fc;">${imagesCount}개</span></td>
+            <td>${intervalSec}초</td>
+            <td>
+              <div style="display: flex; gap: 0.35rem; justify-content: center; align-items: center;">
+                <button class="btn-action confirm btn-edit-company" data-id="${safeId}" style="height: 28px; line-height: 28px; padding: 0 0.75rem; font-size: 0.8rem; border: none; font-weight: 700;">수정</button>
+                <button class="btn-action delete btn-delete-company" data-id="${safeId}" style="height: 28px; line-height: 28px; padding: 0 0.75rem; font-size: 0.8rem; font-weight: 700;">삭제</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      });
+
+      adminCompanyList.innerHTML = html;
+    } catch (error) {
+      console.error("기업정보 로드 실패:", error);
+      adminCompanyList.innerHTML = `<tr><td colspan="6" class="table-error">기업정보 데이터를 로드하지 못했습니다: ${escapeHtml(error.message)}</td></tr>`;
+    }
+  }
+
+  // 2) 기업정보 등록 및 수정 폼 제출 처리 (Create & Update)
+  if (companyManageForm) {
+    companyManageForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const nameVal = document.getElementById("company-name").value.trim();
+      const subtitleVal = document.getElementById("company-subtitle").value.trim();
+      const descVal = document.getElementById("company-desc").value.trim();
+      const intervalSec = parseFloat(document.getElementById("company-interval").value) || 4;
+      const slideIntervalMs = intervalSec * 1000;
+
+      // 입력된 모든 이미지 URL 추출
+      const urlInputs = companyUrlsContainer.querySelectorAll(".company-image-url");
+      const imagesArray = [];
+      urlInputs.forEach((input) => {
+        const val = input.value.trim();
+        if (val) imagesArray.push(val);
+      });
+
+      if (imagesArray.length === 0) {
+        alert("최소 1개 이상의 이미지 주소를 올바르게 입력해 주세요.");
+        return;
+      }
+
+      const submitBtn = btnSubmitCompany || companyManageForm.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = "저장 중...";
+
+      const editId = companyEditId ? companyEditId.value : "";
+
+      try {
+        if (editId) {
+          // 기존 기업정보 수정
+          await updateDoc(doc(db, "companies", editId), {
+            name: nameVal,
+            subtitle: subtitleVal,
+            desc: descVal,
+            images: imagesArray,
+            slideInterval: slideIntervalMs,
+            updatedAt: serverTimestamp()
+          });
+          alert("기업정보가 성공적으로 수정되었습니다.");
+          invalidateCompaniesCache();
+        } else {
+          // 신규 기업정보 등록 시 마지막 순번 자동 계산
+          let nextOrder = 1;
+          const maxQuery = query(collection(db, "companies"), orderBy("order", "desc"), limit(1));
+          const maxSnap = await getDocs(maxQuery);
+          if (!maxSnap.empty) {
+            const maxVal = maxSnap.docs[0].data().order;
+            nextOrder = (typeof maxVal === "number" ? maxVal : 0) + 1;
+          }
+
+          await addDoc(collection(db, "companies"), {
+            name: nameVal,
+            subtitle: subtitleVal,
+            desc: descVal,
+            images: imagesArray,
+            slideInterval: slideIntervalMs,
+            order: nextOrder,
+            createdAt: serverTimestamp()
+          });
+          alert("새 기업정보가 성공적으로 등록되었습니다.");
+          invalidateCompaniesCache();
+        }
+
+        resetCompanyForm();
+        loadCompanies();
+      } catch (error) {
+        console.error("기업정보 저장 실패:", error);
+        alert("기업정보 저장에 실패했습니다: " + error.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = editId ? "수정 완료" : "기업정보 등록하기";
+      }
+    });
+  }
+
+  // 3) 기업정보 폼 초기화 및 수정 취소 처리
+  const resetCompanyForm = () => {
+    if (!companyManageForm) return;
+    companyManageForm.reset();
+    if (companyEditId) companyEditId.value = "";
+    if (companyFormTitle) companyFormTitle.innerHTML = "신규 기업정보 등록";
+    if (btnSubmitCompany) btnSubmitCompany.textContent = "기업정보 등록하기";
+    if (btnCancelCompanyEdit) btnCancelCompanyEdit.style.display = "none";
+
+    if (companyUrlsContainer) {
+      companyUrlsContainer.innerHTML = "";
+      companyUrlsContainer.appendChild(createCompanyUrlRow());
+    }
+  };
+
+  if (btnCancelCompanyEdit) {
+    btnCancelCompanyEdit.addEventListener("click", resetCompanyForm);
+  }
+
+  // 4) 기업정보 목록 수정/삭제 클릭 이벤트 위임
+  if (adminCompanyList) {
+    adminCompanyList.addEventListener("click", async (e) => {
+      // 수정 버튼 클릭 시 기존 데이터 폼에 채우기
+      if (e.target.classList.contains("btn-edit-company")) {
+        const docId = e.target.getAttribute("data-id");
+        e.target.disabled = true;
+        e.target.textContent = "...";
+
+        try {
+          const docSnap = await getDoc(doc(db, "companies", docId));
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+
+            if (companyEditId) companyEditId.value = docId;
+            document.getElementById("company-name").value = data.name || data.tag || "";
+            document.getElementById("company-subtitle").value = data.subtitle || data.title || "";
+            document.getElementById("company-desc").value = data.desc || "";
+            document.getElementById("company-interval").value = data.slideInterval ? data.slideInterval / 1000 : 4;
+
+            if (companyUrlsContainer && Array.isArray(data.images) && data.images.length > 0) {
+              companyUrlsContainer.innerHTML = "";
+              data.images.forEach((url) => {
+                companyUrlsContainer.appendChild(createCompanyUrlRow(url));
+              });
+            }
+
+            if (companyFormTitle) companyFormTitle.innerHTML = "기업정보 수정";
+            if (btnSubmitCompany) btnSubmitCompany.textContent = "수정 완료";
+            if (btnCancelCompanyEdit) btnCancelCompanyEdit.style.display = "inline-block";
+
+            companyManageForm.scrollIntoView({ behavior: "smooth" });
+          } else {
+            alert("존재하지 않는 기업정보 데이터입니다.");
+          }
+        } catch (error) {
+          console.error("기업정보 조회 실패:", error);
+          alert("수정 데이터를 불러오지 못했습니다: " + error.message);
+        } finally {
+          e.target.disabled = false;
+          e.target.textContent = "수정";
+        }
+      }
+
+      // 삭제 버튼 클릭 처리
+      if (e.target.classList.contains("btn-delete-company")) {
+        const docId = e.target.getAttribute("data-id");
+        if (confirm("정말 이 기업정보를 삭제하시겠습니까? 삭제 즉시 기업정보 페이지에서 제외됩니다.")) {
+          e.target.disabled = true;
+          e.target.textContent = "...";
+
+          try {
+            await deleteDoc(doc(db, "companies", docId));
+            alert("기업정보가 성공적으로 삭제되었습니다.");
+            invalidateCompaniesCache();
+            loadCompanies();
+          } catch (error) {
+            console.error("기업정보 삭제 실패:", error);
+            alert("기업정보 삭제에 실패했습니다: " + error.message);
+            e.target.disabled = false;
+            e.target.textContent = "삭제";
+          }
+        }
+      }
+    });
+  }
+
+  // 등록된 기업정보 목록 마우스 드래그 앤 드롭 순서 변경 및 Firestore Batch 일괄 저장
+  initTableDragReorder(adminCompanyList, {
+    rowClass: "company-drag-row",
+    orderNumSelector: ".company-order-num",
+    onReorder: async (reorderPayload) => {
+      try {
+        const batch = writeBatch(db);
+        reorderPayload.forEach((item) => {
+          if (item.order !== item.newOrder) {
+            const docRef = doc(db, "companies", item.id);
+            batch.update(docRef, {
+              order: item.newOrder,
+              updatedAt: serverTimestamp()
+            });
+          }
+        });
+        await batch.commit();
+
+        currentLoadedCompanies.forEach((company) => {
+          const found = reorderPayload.find((p) => p.id === company.id);
+          if (found) company.order = found.newOrder;
+        });
+        currentLoadedCompanies.sort((a, b) => a.order - b.order);
+        invalidateCompaniesCache();
+        console.log("기업정보 순서가 Firestore Batch를 통해 일괄 저장되었습니다.");
+      } catch (err) {
+        console.error("기업정보 드래그 앤 드롭 순서 저장 실패:", err);
+        alert("기업정보 순서 자동 저장 중 오류가 발생했습니다: " + err.message);
+        await loadCompanies();
+      }
+    }
+  });
+
+  // 전역 스코프 바인딩
+  window.loadCompanies = loadCompanies;
 
   // ==========================================================================
   // 전문 의료 통역 관리 (소속 통역사 & 프리랜서 통역사) CRUD 구현

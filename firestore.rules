@@ -136,6 +136,15 @@ service cloud.firestore {
       );
     }
 
+    // companies (기업정보) 컬렉션 규칙
+    match /companies/{companyId} {
+      allow read: if true;
+      allow write: if request.auth != null && (
+        isAdminGroup() ||
+        hasRolePermission('hasCompanies')
+      );
+    }
+
     // settings/community_categories (커뮤니티 카테고리 및 열람 권한 설정)
     // 비로그인 방문자도 카테고리 목록 조회가 가능해야 하므로 읽기는 전체 허용, 쓰기는 관리자 및 커뮤니티 설정 권한자만 허용
     match /settings/community_categories {

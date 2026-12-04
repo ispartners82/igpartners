@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>기업정보 - 아이지파트너스 (IGPartners)</title>
+
+  <!-- 글로벌 SEO 메타 태그 정의 -->
+  <meta name="description" content="주식회사 아이지파트너스(IGPartners) 기업정보 및 주요 제휴 기업 안내입니다.">
+  <meta name="keywords" content="아이지파트너스, IGPartners, 기업정보, 글로벌헬스케어, 제휴기업">
+  <meta name="author" content="주식회사 아이지파트너스">
+
+  <!-- 오픈 그래프 SNS 공유 미리보기 메타 태그 -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="아이지파트너스 (IGPartners)">
+  <meta property="og:title" content="기업정보 - 아이지파트너스 (IGPartners)">
+  <meta property="og:description" content="주식회사 아이지파트너스 기업정보 및 제휴 기업 안내">
+  <meta property="og:image" content="https://igpartners-ddbf9.web.app/img/logo.png">
+
+  <!-- 15개국 국기 이미지 CDN 사전 연결 및 구글 웹 폰트 로드 -->
+  <link rel="preconnect" href="https://flagcdn.com" crossorigin>
+  <link rel="dns-prefetch" href="https://flagcdn.com">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+KR:wght@300;400;700&display=swap"
+    rel="stylesheet">
+
+  <!-- 파비콘 설정 -->
+  <link rel="icon" type="image/png" href="/img/logo.png?v=260918_5">
+  <link rel="apple-touch-icon" href="/img/logo.png?v=260918_5">
+
+  <!-- 메인 스타일시트 연동 및 브라우저 캐시 무효화 버전 적용 -->
+  <link rel="stylesheet" href="/css/style.css?v=261130_1">
+</head>
+
+<body class="home-page">
+  <!-- 백그라운드 오로라 장식 그래픽 -->
+  <div class="bg-decorations">
+    <div class="aurora-1"></div>
+    <div class="aurora-2"></div>
+  </div>
+
+  <!-- 공통 상단 네비게이션 바 -->
+  <header id="global-header">
+    <nav class="common-navbar">
+      <div class="nav-container">
+        <a href="/index.html" class="nav-brand">
+          <img src="/img/logo.png" alt="아이지파트너스 (IGPartners) 로고" class="nav-logo">
+          <span class="nav-brand-text">IGPartners</span>
+        </a>
+        <ul class="nav-menu" id="nav-menu">
+          <!-- 상단 15개국어 드롭다운 메뉴 -->
+          <li class="nav-item nav-lang-dropdown-wrapper" id="nav-lang-dropdown-container">
+            <div class="nav-lang-trigger" id="nav-lang-trigger" onclick="window.toggleLangDropdown(event)">
+              <img id="nav-lang-selected-flag" class="nav-lang-flag" src="https://flagcdn.com/w80/kr.png"
+                alt="South Korea Flag">
+              <span id="nav-lang-selected-text" class="nav-lang-text">언어선택</span>
+              <span class="nav-lang-arrow">▾</span>
+            </div>
+            <div class="nav-lang-menu-panel" id="nav-lang-menu-panel">
+              <div class="nav-lang-panel-header">
+                <span>🌐 Select Language / 언어선택</span>
+              </div>
+              <div class="nav-lang-scroll-list" id="nav-lang-scroll-list">
+                <!-- 15개국 언어 목록은 navigation.js에서 동적 주입 -->
+              </div>
+            </div>
+          </li>
+          <li class="nav-item"><a href="/index.html" class="nav-link">홈</a></li>
+          <li class="nav-item"><a href="/about.html" class="nav-link">회사소개</a></li>
+          <!-- 기업정보 전용 페이지 active 활성화 -->
+          <li class="nav-item"><a href="/companies.html" class="nav-link active">기업정보</a></li>
+          <li class="nav-item"><a href="/interpreters.html" class="nav-link btn-nav-booking">전문통역</a></li>
+          <li class="nav-item"><a href="/booking-lang.html" class="nav-link btn-nav-booking">진료 예약</a></li>
+          <li class="nav-item"><a href="/partners.html" class="nav-link">협력업체</a></li>
+          <li class="nav-item nav-community-item" id="nav-item-community"><a href="/community.html"
+              class="nav-link">커뮤니티</a></li>
+        </ul>
+
+        <!-- 우측 인증 뱃지 및 액션 버튼 영역 -->
+        <div class="nav-auth-area" id="nav-auth-area">
+          <div id="auth-user" class="auth-user-badge" style="display: none;">
+            <div class="user-capsule">
+              <img id="user-photo" src="https://lh3.googleusercontent.com/a/default-user=s96-c" alt="Profile"
+                class="user-avatar">
+              <span id="user-name" class="user-nickname"></span>
+            </div>
+            <a href="/my-reservations.html" id="btn-my-reservations" class="btn-nav-action btn-my-res">📅 예약내역</a>
+            <a href="/admin.html" id="btn-admin-dashboard" class="btn-nav-action btn-admin" style="display: none;">👑 관리자</a>
+            <a href="/stats.html" id="btn-stats-dashboard" class="btn-nav-action btn-admin" style="display: none;">📊 예약통계</a>
+            <button id="btn-logout" class="btn-nav-logout">로그아웃</button>
+          </div>
+          <button id="btn-login" class="btn-nav-login" style="display: none;">로그인</button>
+        </div>
+
+        <!-- 모바일 상단 2단 가로 탭 바 -->
+        <div class="nav-mobile-quick" id="nav-mobile-quick">
+          <a href="/index.html" class="quick-icon-btn" title="홈">홈</a>
+          <a href="/community.html" class="quick-icon-btn" title="커뮤니티">커뮤니티</a>
+          <a href="/booking-lang.html" class="quick-icon-btn" title="진료 예약">진료 예약</a>
+          <a href="/interpreters.html" class="quick-icon-btn" title="전문통역">전문통역</a>
+          <a href="/companies.html" class="quick-icon-btn active" title="기업정보">기업정보</a>
+          <a href="/partners.html" class="quick-icon-btn" title="협력업체">협력업체</a>
+          <a href="/about.html" class="quick-icon-btn" title="회사소개">회사소개</a>
+          <a href="/my-reservations.html" id="quick-btn-my-reservations" class="quick-icon-btn" style="display: none;"
+            title="예약내역">📅 예약내역</a>
+          <a href="/admin.html" id="quick-btn-admin-dashboard" class="quick-icon-btn" style="display: none;"
+            title="관리자">👑 관리자</a>
+          <a href="/stats.html" id="quick-btn-stats-dashboard" class="quick-icon-btn" style="display: none;"
+            title="예약통계">📊 예약통계</a>
+          <button id="quick-btn-login" class="quick-icon-btn" title="로그인">로그인</button>
+        </div>
+
+        <!-- 모바일 햄버거 토글 버튼 -->
+        <button class="nav-toggle" id="nav-toggle" aria-label="메뉴 토글">
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+        </button>
+      </div>
+    </nav>
+    <!-- 공통 헤더 인증 캐시 즉시 반영 스크립트 -->
+    <script src="/js/header-init.js?v=261130_1"></script>
+  </header>
+
+  <!-- 기업정보 메인 콘텐츠 영역 -->
+  <main id="app-view-container">
+
+    <!-- 1. 기업정보 상단 다크 오로라 히어로 배너 섹션 -->
+    <section class="partners-hero-section">
+      <div class="partners-hero-content">
+        <span class="partners-hero-tag">COMPANY INFORMATION</span>
+        <h1 class="partners-hero-title">기업정보</h1>
+        <p class="partners-hero-desc">
+          아이지파트너스(IGPartners)와 함께하는 주요 기업 및 파트너 정보를 한눈에 확인하실 수 있습니다.
+        </p>
+      </div>
+    </section>
+
+    <!-- 2. 메인 홈 광고 배너와 동일한 카드 타일 슬라이더 그리드 섹션 -->
+    <section id="companies-section" class="content-section" style="padding-top: 1.5rem;">
+      <div class="section-container">
+        <div class="ad-grid" id="company-grid-container">
+          <!-- 데이터 로딩 중 표시되는 인디케이터 (SWR 로컬 캐시가 존재하면 즉시 숨김) -->
+          <div id="companies-loading-spinner"
+            style="grid-column: 1 / -1; text-align: center; padding: 4rem 2rem; color: #00f3ff; font-weight: 700; font-size: 1.05rem;">
+            🏢 기업정보를 불러오는 중입니다...
+          </div>
+          <script>
+            (function () {
+              try {
+                var raw = localStorage.getItem("cached_companies_data");
+                if (raw) {
+                  var list = JSON.parse(raw);
+                  if (Array.isArray(list) && list.length > 0) {
+                    var sp = document.getElementById("companies-loading-spinner");
+                    if (sp) sp.style.display = "none";
+                  }
+                }
+              } catch (e) { }
+            })();
+          </script>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 공통 푸터 -->
+  <footer id="global-footer" class="global-footer"></footer>
+
+  <!-- 공통 및 기업정보 전용 모듈 스크립트 로드 (캐시 무효화 버전: v=261130_1) -->
+  <script type="module" src="/js/navigation.js?v=261130_1"></script>
+  <script type="module" src="/js/auth.js?v=261130_1"></script>
+  <script type="module" src="/js/companies.js?v=261130_1"></script>
+</body>
+
+</html>
