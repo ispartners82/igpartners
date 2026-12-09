@@ -67,11 +67,11 @@
     rel="stylesheet">
 
   <!-- 웹 브라우저 탭 및 즐겨찾기용 공식 파비콘(대표 로고) 설정 -->
-  <link rel="icon" type="image/png" href="/img/logo.png?v=260918_5">
-  <link rel="apple-touch-icon" href="/img/logo.png?v=260918_5">
+  <link rel="icon" type="image/png" href="/img/logo.png?v=261209_2">
+  <link rel="apple-touch-icon" href="/img/logo.png?v=261209_2">
 
   <!-- 메인 스타일시트 연동 및 캐시 관리 버전 갱신 (버전: v=261120_4) -->
-  <link rel="stylesheet" href="css/style.css?v=261204_1">
+  <link rel="stylesheet" href="css/style.css?v=261209_2">
 </head>
 
 <body class="home-page">
@@ -163,7 +163,7 @@
       </div>
     </nav>
     <!-- 공통 헤더 인증 캐시 즉시 반영 스크립트 -->
-    <script src="/js/header-init.js?v=261204_1"></script>
+    <script src="/js/header-init.js?v=261209_2"></script>
   </header>
 
   <!-- SPA 동적 뷰 스위처 엔진이 이 영역을 감지하여 1:1 교체함으로써 헤더 파괴 및 튐현상을 100% 방지하는 본문 컨테이너 -->
@@ -176,7 +176,7 @@
         <div class="hero-btn-group">
           <!-- 카카오톡 파트너/비즈니스 1:1 채팅상담 연결 버튼 (카카오 브랜드 전용 옐로우 컬러 및 SVG 아이콘 적용) -->
           <!-- 공식 카카오톡 채널 주소가 확정되면 href="https://pf.kakao.com/" 부분을 해당 채널 URL(예: https://pf.kakao.com/_xxxx/chat)로 업데이트하세요 -->
-          <a href="http://pf.kakao.com/_YxoxjfX/chat" target="_blank" rel="noopener noreferrer" class="hero-kakao-btn">
+          <a href="https://pf.kakao.com/_YxoxjfX/chat" target="_blank" rel="noopener noreferrer" class="hero-kakao-btn">
             <svg class="kakao-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
               xmlns="http://www.w3.org/2000/svg">
               <path fill-rule="evenodd" clip-rule="evenodd"
@@ -186,7 +186,6 @@
             <span>카톡상담하기</span>
           </a>
           <button type="button" id="hero-btn-login" class="hero-booking-btn" style="display: none; border: none; outline: none; cursor: pointer; font-family: inherit;" onclick="if(typeof window.showAuthModal==='function'){window.showAuthModal('login');}">로그인</button>
-          <script>if (window.initHeaderAuthUI) window.initHeaderAuthUI();</script>
         </div>
         <span class="hero-tag">The Global Life with IGPartners</span>
         <!-- 데스크톱 및 모바일 전 화면에서 한 줄로 균형 있게 표시되는 메인 히어로 타이틀 -->
@@ -199,17 +198,9 @@
       </div>
     </section>
 
-    <!-- 홈 화면 레이아웃 간소화 요청에 따라 기존 #about 및 #services 섹션을 제거함. 상세 내용은 독립된 약속된 페이지(about.html, services.html)에서 제공함 -->
-
-    <!-- 4. 협력 회사 섹션 (Partners Network) -> 프리미엄 광고 타일 그리드로 개편 -->
+    <!-- 협력 회사 및 추천 의료 솔루션 광고 타일 그리드 섹션 -->
     <section id="partners" class="content-section">
       <div class="section-container">
-        <!--<div class="section-header">
-          <span class="section-tag">The Global Life with IGPartners</span>
-          <h2 class="section-title">제휴 협력 병원 및 추천 의료 솔루션</h2>
-          <p class="section-desc">국내 거주 외국인 환자들에게 정밀 의료 서비스와 신뢰를 제공하는 실시간 파트너 네트워크입니다.</p>
-        </div>-->
-
         <!-- 실시간 DB 연동을 위해 자바스크립트로 동적 로드되는 광고 그리드 -->
         <div class="ad-grid" id="ad-grid-container">
           <!-- 데이터 로딩이 시작되기 전 노출되는 인디케이터 -->
@@ -226,9 +217,9 @@
   <footer id="global-footer" class="global-footer"></footer>
 
   <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (모듈 JS 파일 버전: v=261120_4) -->
-  <script type="module" src="js/navigation.js?v=261204_1"></script>
-  <script type="module" src="/js/auth.js?v=261204_1"></script>
-  <script type="module" src="/js/ad-slider.js?v=261204_1"></script>
+  <script type="module" src="js/navigation.js?v=261209_2"></script>
+  <script type="module" src="/js/auth.js?v=261209_2"></script>
+  <script type="module" src="/js/ad-slider.js?v=261209_2"></script>
 </body>
 
 </html>

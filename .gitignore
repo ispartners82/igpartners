@@ -1,14 +1,25 @@
-# MinGit 바이너리 폴더 제외
+# MinGit 바이너리 폴더 및 로컬 임시 작업 폴더 제외
 git/
+scratch/
+node_modules/
 
-# Firebase 캐시 및 파일 제외
+# Firebase 캐시 및 로그 파일 제외
 .firebase/
 firebase-debug.log
+*.log
 firebase.exe
 
-# OS generated files
+# 환경변수 및 로컬 시크릿 제외
+.env
+.env.*
+workers/.dev.vars
+
+# OS 생성 파일 제외
 .DS_Store
 Thumbs.db
+
+# 중복 대용량 PDF 문서 제외
+*.pdf
 
 # Firebase 서비스 계정 비공개 키 및 인증 JSON 파일 제외 (보안 사고 원천 차단)
 firebase-key.json

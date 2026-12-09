@@ -1,4 +1,4 @@
-import { db, auth } from "./firebase-db.js?v=261204_1";
+import { db, auth } from "./firebase-db.js?v=261209_2";
 // 15개국어 및 권한 공통 기준 데이터 모듈 임포트
 import {
   LANG_LIST,
@@ -8,8 +8,8 @@ import {
   normalizeUserLangKey,
   DEFAULT_AVAILABLE_ROLES,
   buildRolePermissions
-} from "./lang-config.js?v=261204_1";
-// 공통 보안 이스케이프, 이미지 압축, 페이지네이션, 드래그 정렬, 솔라피 헤더 모듈 임포트
+} from "./lang-config.js?v=261209_2";
+// 공통 보안 이스케이프, 이미지 압축, 페이지네이션, 드래그 정렬, 솔라피 프록시 모듈 임포트
 import {
   escapeHtml,
   sanitizeUrl,
@@ -17,11 +17,12 @@ import {
   formatFirestoreDate,
   renderPaginationControls,
   initTableDragReorder,
-  createSolapiAuthHeader,
+  sendViaSolapiProxy,
   formatInterpretationBadge
-} from "./common-utils.js?v=261204_1";
+} from "./common-utils.js?v=261209_2";
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
-import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261204_1";
+import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_2";
+import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_2";
 import { 
   collection, 
   query, 
@@ -41,23 +42,18 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
-// Cloudflare Workers 등 외부 프록시 URL이 설정되면 브라우저 시크릿 노출 없이 프록시 경유 발송
-const SOLAPI_PROXY_URL = "";
-// 솔라피(Solapi) 직접 연동용 fallback 설정 상수 (프록시 미설정 시 기존 발송 기능 유지)
-const SOLAPI_API_KEY = "NCS6QTA1RKWBG0P5";
-const SOLAPI_API_SECRET = "YO0S9SMY2XTAKI3ZRH93X7FB4UC0BIGS";
-const SOLAPI_SENDER_NUMBER = "01048444115"; // 업무폰 발신번호 (고객 문자 회신 수신용)
+// Cloudflare Workers 솔라피 보안 프록시 URL (시크릿 키는 Workers 환경변수에서만 안전하게 관리)
+const SOLAPI_PROXY_URL = "https://igpartners-solapi-proxy.ispartners82.workers.dev";
+const SOLAPI_SENDER_NUMBER = "01048444115"; // 업무폰 기본 발신번호
 
-// 예약 확정 및 취소 시 환자 연락처로 솔라피 LMS 장문 문자 발송 함수
+// 예약 확정 및 취소 시 환자 연락처로 Cloudflare Workers 프록시를 통해 LMS 장문 문자 발송
 const sendCustomerStatusLms = async (resData, statusType) => {
   if (!resData || !resData.phone) {
-    console.warn("환자 연락처가 없어 알림 문자를 발송하지 못했습니다.");
     return { status: "fail", error: "환자 연락처 없음" };
   }
 
   const cleanPhone = String(resData.phone).replace(/[^0-9]/g, "");
   if (!cleanPhone || cleanPhone.length < 9) {
-    console.warn("유효하지 않은 환자 연락처:", resData.phone);
     return { status: "fail", error: "유효하지 않은 연락처" };
   }
 
@@ -88,7 +84,7 @@ IGPartners를 통해 신청하신 병원 진료 예약이 정상적으로 확정
 • 본인 확인을 위한 신분증(외국인등록증 또는 여권)을 반드시 지참해 주시기 바랍니다.
 
 ■ IGPartners 카톡
-http://pf.kakao.com/_YxoxjfX/chat`;
+https://pf.kakao.com/_YxoxjfX/chat`;
   } else if (statusType === "cancelled") {
     subject = "[IGPartners 병원 진료 예약 취소 안내]";
     messageText = `[IGPartners 병원 진료 예약 취소 안내]
@@ -107,97 +103,37 @@ http://pf.kakao.com/_YxoxjfX/chat`;
 • 진료 일정 재조정이나 신규 예약을 원하실 경우 재예약 부탁드립니다.
 
 ■ IGPartners 카톡
-http://pf.kakao.com/_YxoxjfX/chat`;
+https://pf.kakao.com/_YxoxjfX/chat`;
   } else {
     return { status: "ignored" };
   }
 
   try {
-    // 발신번호 결정: DB 설정에 등록된 발신번호가 있으면 우선 사용, 없으면 업무폰 번호(01048444115) 사용
     let senderNumber = SOLAPI_SENDER_NUMBER;
     try {
-      const solapiDocRef = doc(db, "settings", "solapi");
-      const solapiDocSnap = await getDoc(solapiDocRef);
+      const solapiDocSnap = await getDoc(doc(db, "settings", "solapi"));
       if (solapiDocSnap.exists() && solapiDocSnap.data().senderNumber) {
         senderNumber = String(solapiDocSnap.data().senderNumber).replace(/[^0-9]/g, "");
       }
-    } catch (e) {
-      console.warn("DB 발신번호 설정 조회 실패, 기본 업무폰 번호 사용:", e);
-    }
+    } catch {}
 
-    const requestBody = {
+    const result = await sendViaSolapiProxy(SOLAPI_PROXY_URL, auth, {
+      mode: "send",
       message: {
         to: cleanPhone,
         from: senderNumber,
         type: "LMS",
-        subject: subject,
+        subject,
         text: messageText
       }
-    };
+    });
 
-    let response;
-    if (SOLAPI_PROXY_URL) {
-      response = await fetch(SOLAPI_PROXY_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "send", payload: requestBody })
-      });
-    } else {
-      const authHeader = await createSolapiAuthHeader(SOLAPI_API_KEY, SOLAPI_API_SECRET);
-      response = await fetch("https://api.solapi.com/messages/v4/send", {
-        method: "POST",
-        headers: {
-          "Authorization": authHeader,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(requestBody)
-      });
+    if (!result.ok) {
+      return { status: "fail", error: result.error || "문자 발송 실패" };
     }
-
-    const responseData = await response.json();
-    if (!response.ok) {
-      throw new Error(responseData.errorMessage || `HTTP status ${response.status}`);
-    }
-
-    // 프록시 미사용 시에만 발송 1.2초 후 단건 상태 조회로 통신사 차단 여부 확인
-    let finalStatus = "success";
-    let finalError = "";
-    if (!SOLAPI_PROXY_URL && responseData && responseData.messageId) {
-      await new Promise(r => setTimeout(r, 1200));
-      try {
-        const checkAuth = await createSolapiAuthHeader(SOLAPI_API_KEY, SOLAPI_API_SECRET);
-        const checkRes = await fetch(`https://api.solapi.com/messages/v4/list?criteria=messageId&value=${responseData.messageId}&limit=1`, {
-          headers: { "Authorization": checkAuth }
-        });
-        if (checkRes.ok) {
-          const checkData = await checkRes.json();
-          const targetMsg = checkData.messageList && checkData.messageList[responseData.messageId];
-          if (targetMsg) {
-            const sCode = parseInt(targetMsg.statusCode, 10);
-            // 3000번대 상태 코드는 통신사 차단 및 전송 실패를 의미함
-            if (sCode >= 3000 && sCode < 4000) {
-              finalStatus = "fail";
-              finalError = targetMsg.reason || `전송 실패 (코드 ${sCode})`;
-              if (sCode === 3113) {
-                finalError = "통신사 번호도용문자차단서비스로 인해 차단되었습니다. 발신번호 통신사(114)에서 해당 부가서비스를 해지해 주세요.";
-              }
-            }
-          }
-        }
-      } catch (checkErr) {
-        console.warn("솔라피 상태 후속 조회 예외:", checkErr);
-      }
-    }
-
-    if (finalStatus === "fail") {
-      return { status: "fail", error: finalError };
-    }
-
-    console.log(`고객 알림 LMS 발송 성공 (${statusType}):`, responseData);
-    return { status: "success", data: responseData };
+    return { status: "success", data: result.data };
   } catch (err) {
-    console.error(`고객 알림 LMS 발송 실패 (${statusType}):`, err);
-    return { status: "fail", error: err.message };
+    return { status: "fail", error: err.message || "문자 발송 오류" };
   }
 };
 
@@ -525,99 +461,44 @@ function initPage() {
   function loadReservations(isFirstLoad = false) {
     if (unsubscribe) {
       unsubscribe();
+      unsubscribe = null;
     }
 
-    // 복합색인 에러 회피 및 전체 예약 통계 정합성 보장: 전체 예약 데이터를 조회한 뒤 클라이언트에서 필터링 및 페이지 표시 수량 제한을 수행합니다.
-    const q = query(collection(db, "reservations"), orderBy("createdAt", "desc"));
-    
-    // 최초 로드 시에만 로딩 표시 및 로컬스토리지 즉시 반환 처리
-    if (isFirstLoad) {
-      // '통역요청' 컬럼 추가로 전체 컬럼이 19개가 됨에 따라 로딩 표시 colspan을 19로 수정
-      reservationList.innerHTML = `<tr><td colspan="19" class="table-loading">데이터를 실시간 동기화 중입니다...</td></tr>`;
+    // 무료 요금제(Spark) 보호 및 풀스캔 방지를 위해 최신 500건 상한 적용, 개인정보 보호를 위해 localStorage 평문 저장 제거
+    const q = query(collection(db, "reservations"), orderBy("createdAt", "desc"), limit(500));
 
-      // 1단계: Firestore 로드 전, 로컬스토리지 백업 데이터가 있다면 먼저 렌더링 (즉각적인 피드백 보장)
-      let initialLocalItems = [];
-      try {
-        const localData = localStorage.getItem("local_reservations");
-        if (localData) {
-          initialLocalItems = JSON.parse(localData);
-        }
-      } catch (e) {
-        console.error("Initial local storage parse failed:", e);
-      }
-      if (initialLocalItems.length > 0) {
-        allLoadedReservations = [...initialLocalItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-        cachedFilteredReservations = filterReservations(allLoadedReservations);
-        // 페이지네이션이 적용된 전체 필터 목록과 전체 원본 목록 전달
-        renderReservations(cachedFilteredReservations, allLoadedReservations);
-      }
+    if (isFirstLoad) {
+      reservationList.innerHTML = `<tr><td colspan="19" class="table-loading">데이터를 실시간 동기화 중입니다...</td></tr>`;
     }
 
     unsubscribe = onSnapshot(q, (querySnapshot) => {
-      // 1. Firestore 데이터 수집
       const firestoreItems = [];
       querySnapshot.forEach((docSnap) => {
+        const raw = docSnap.data();
+        let dateStr = "";
+        if (raw.createdAt) {
+          if (typeof raw.createdAt.toDate === "function") {
+            dateStr = raw.createdAt.toDate().toISOString();
+          } else {
+            const parsed = new Date(raw.createdAt);
+            if (!isNaN(parsed.getTime())) dateStr = parsed.toISOString();
+          }
+        }
         firestoreItems.push({
           id: docSnap.id,
-          ...docSnap.data()
-        });
-      });
-
-      // 2. 로컬스토리지 백업 데이터 수집
-      let localItems = [];
-      try {
-        const localData = localStorage.getItem("local_reservations");
-        if (localData) {
-          localItems = JSON.parse(localData);
-        }
-      } catch (e) {
-        console.error("Local storage read error in admin snapshot:", e);
-      }
-
-      // 3. 중복을 제거하며 병합 (Firestore 데이터 우선, 전체 통계 정합성을 위해 언어 필터 적용 전 전체 병합)
-      const mergedMap = new Map();
-
-      localItems.forEach(item => {
-        mergedMap.set(item.id, item);
-      });
-
-      firestoreItems.forEach(item => {
-        let dateStr = new Date().toISOString();
-        if (item.createdAt) {
-          dateStr = typeof item.createdAt.toDate === "function"
-            ? item.createdAt.toDate().toISOString()
-            : new Date(item.createdAt).toISOString();
-        }
-        mergedMap.set(item.id, {
-          ...item,
+          ...raw,
           createdAt: dateStr
         });
       });
 
-      // 4. 시간 역순 정렬
-      const sortedItems = Array.from(mergedMap.values()).sort((a, b) => {
-        return new Date(b.createdAt) - new Date(a.createdAt);
-      });
-
-      // 실시간 정합성: 서버에서 최신 상태를 받아왔으므로 로컬스토리지 백업 데이터도 즉시 최신화
-      try {
-        localStorage.setItem("local_reservations", JSON.stringify(sortedItems));
-      } catch (e) {
-        console.error("Failed to sync sortedItems to local_reservations:", e);
-      }
-
-      // 5. 전체 예약 메모리 캐시 갱신 및 선택 언어/검색어로 최종 클라이언트 필터링
-      allLoadedReservations = sortedItems;
+      allLoadedReservations = firestoreItems;
       cachedFilteredReservations = filterReservations(allLoadedReservations);
-
-      // 6. 렌더링 호출 (현재 페이지 기준 슬라이스 및 페이지네이션은 renderReservations 내부에서 처리)
       renderReservations(cachedFilteredReservations, allLoadedReservations);
-
     }, (error) => {
-      console.warn("Firestore listener failed. Showing local storage data only.", error);
-
-      // Firestore 접근 불가 시 로컬스토리지 백업만이라도 로드하여 노출
-      let localItems = [];
+      console.error("Firestore reservations listener error:", error);
+      reservationList.innerHTML = `<tr><td colspan="19" class="table-empty">예약 데이터를 불러오는 중 오류가 발생했습니다.</td></tr>`;
+    });
+  }
       try {
         const localData = localStorage.getItem("local_reservations");
         if (localData) {
@@ -711,15 +592,10 @@ function initPage() {
 
       if (action === "confirm") {
         await updateDoc(docRef, { status: "confirmed" });
+        // 이미 메모리에 로드된 예약 객체 재사용 (불필요한 추가 getDoc 제거)
+        const targetData = allLoadedReservations.find((r) => r.id === docId) || null;
 
-        // 고객에게 예약 확정 LMS 문자 발송
-        let targetData = null;
-        try {
-          const snap = await getDoc(docRef);
-          if (snap.exists()) targetData = snap.data();
-        } catch (e) {}
-
-        if (targetData && targetData.phone) {
+        if (targetData && targetData.phone && SOLAPI_PROXY_URL) {
           const lmsRes = await sendCustomerStatusLms(targetData, "confirmed");
           if (lmsRes.status === "success") {
             await updateDoc(docRef, {
@@ -732,55 +608,47 @@ function initPage() {
               customerSmsStatus: "fail",
               customerSmsError: lmsRes.error || ""
             }).catch(() => {});
-            alert(`예약이 확정되었습니다.\n(단, 환자 안내 문자 발송 실패: ${lmsRes.error || '오류'})`);
+            alert(`예약이 확정되었습니다.\n(단, 환자 안내 문자 발송 실패: ${lmsRes.error || "오류"})`);
           }
         } else {
           alert("예약이 확정되었습니다.");
         }
       } else if (action === "cancel") {
-        if (confirm("정말 이 예약을 취소하시겠습니까?")) {
-          await updateDoc(docRef, { status: "cancelled" });
+        if (!confirm("정말 이 예약을 취소하시겠습니까?")) {
+          return;
+        }
+        await updateDoc(docRef, { status: "cancelled" });
+        const targetData = allLoadedReservations.find((r) => r.id === docId) || null;
 
-          // 고객에게 예약 취소 LMS 문자 발송
-          let targetData = null;
-          try {
-            const snap = await getDoc(docRef);
-            if (snap.exists()) targetData = snap.data();
-          } catch (e) {}
-
-          if (targetData && targetData.phone) {
-            const lmsRes = await sendCustomerStatusLms(targetData, "cancelled");
-            if (lmsRes.status === "success") {
-              await updateDoc(docRef, {
-                customerSmsStatus: "success",
-                customerSmsSentAt: serverTimestamp()
-              }).catch(() => {});
-              alert(`예약이 취소되었습니다.\n환자분(${targetData.phone})께 취소 안내 문자가 정상 발송되었습니다.`);
-            } else {
-              await updateDoc(docRef, {
-                customerSmsStatus: "fail",
-                customerSmsError: lmsRes.error || ""
-              }).catch(() => {});
-              alert(`예약이 취소되었습니다.\n(단, 환자 안내 문자 발송 실패: ${lmsRes.error || '오류'})`);
-            }
+        if (targetData && targetData.phone && SOLAPI_PROXY_URL) {
+          const lmsRes = await sendCustomerStatusLms(targetData, "cancelled");
+          if (lmsRes.status === "success") {
+            await updateDoc(docRef, {
+              customerSmsStatus: "success",
+              customerSmsSentAt: serverTimestamp()
+            }).catch(() => {});
+            alert(`예약이 취소되었습니다.\n환자분(${targetData.phone})께 취소 안내 문자가 정상 발송되었습니다.`);
           } else {
-            alert("예약이 취소되었습니다.");
+            await updateDoc(docRef, {
+              customerSmsStatus: "fail",
+              customerSmsError: lmsRes.error || ""
+            }).catch(() => {});
+            alert(`예약이 취소되었습니다.\n(단, 환자 안내 문자 발송 실패: ${lmsRes.error || "오류"})`);
           }
+        } else {
+          alert("예약이 취소되었습니다.");
         }
       } else if (action === "pending") {
         await updateDoc(docRef, { status: "pending" });
       } else if (action === "delete") {
-        if (confirm("이 예약 내역을 영구적으로 삭제하시겠습니까? (삭제된 정보는 복구할 수 없습니다.)")) {
-          await deleteDoc(docRef);
+        if (!confirm("이 예약 내역을 영구적으로 삭제하시겠습니까? (삭제된 정보는 복구할 수 없습니다.)")) {
+          return;
         }
+        await deleteDoc(docRef);
       }
-      
-      // 혹시 로컬스토리지에도 백업 데이터로 남아있는 경우 정합성을 위해 함께 삭제/수정
-      updateLocalReservation(docId, action);
-      
     } catch (error) {
-      console.warn("Firestore update failed. Fallback to local storage update.", error);
-      updateLocalReservation(docId, action);
+      console.error("Firestore reservation action failed:", error);
+      alert("예약 상태 변경 중 오류가 발생했습니다: " + (error.message || error));
     } finally {
       // 버튼 복구
       button.disabled = false;
@@ -1096,69 +964,52 @@ function initPage() {
     }
   });
 
-  // 성능 및 정합성 최적화: 관리자 권한을 파악하고 UI를 제어하는 함수
-  async function verifyAndApplyPermissions(user, forceRefresh = false) {
+  // 보안 강화: sessionStorage 위변조 우회 방지를 위해 항상 Firestore에서 실시간 권한을 검증합니다.
+  async function verifyAndApplyPermissions(user) {
     if (!user) return false;
-
-    // 세션 캐시 검색 및 복원 처리 - 11개 세부 권한 프로퍼티가 온전히 존재하는지 무결성 검증
     const cacheKey = `admin_permissions_${user.uid}`;
-    if (!forceRefresh) {
-      const cached = sessionStorage.getItem(cacheKey);
-      if (cached) {
-        try {
-          const cachedObj = JSON.parse(cached);
-          if (cachedObj && cachedObj.permissions && typeof cachedObj.permissions.hasReservations === "boolean" && typeof cachedObj.permissions.hasSms === "boolean") {
-            console.log("Admin permissions restored from Session Cache (0 Firestore Read cost)");
-            currentLoginUserRole = cachedObj.role;
-            applyPermissionsUI(cachedObj.permissions);
-            return cachedObj.permissions;
-          } else {
-            console.log("Incomplete session cache detected. Refreshing permissions from DB...");
-          }
-        } catch (e) {
-          console.warn("Session cache parsing error:", e);
-        }
-      }
-    }
 
     let permissions = null;
     let userRole = null;
 
-    const userDocRef = doc(db, "users", user.uid);
-    const userDocSnap = await getDoc(userDocRef);
-
+    const userDocSnap = await getDoc(doc(db, "users", user.uid));
     if (userDocSnap.exists()) {
       const userData = userDocSnap.data();
       userRole = userData.role || "user";
 
-      // roles 문서 조회 후 공통 권한 빌더로 11가지 세부 권한 매핑
       let roleDocData = null;
       if (userRole !== "super_admin") {
-        const roleDocRef = doc(db, "roles", userRole);
-        const roleDocSnap = await getDoc(roleDocRef);
+        const roleDocSnap = await getDoc(doc(db, "roles", userRole));
         roleDocData = roleDocSnap.exists() ? roleDocSnap.data() : null;
       }
       permissions = buildRolePermissions(userRole, roleDocData);
     }
 
     if (permissions && permissions.isAdmin === true) {
-      console.log(`Access granted for role: ${userRole}`);
-      currentLoginUserRole = userRole; // 등급 캐싱
-      
-      // 세션 스토리지 캐시 최신화 저장
-      sessionStorage.setItem(cacheKey, JSON.stringify({ role: userRole, permissions }));
-      
-      // UI 스위칭
+      currentLoginUserRole = userRole;
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify({ role: userRole, permissions }));
+      } catch {}
       applyPermissionsUI(permissions);
-
       return permissions;
     }
 
-    // 권한이 해제된 경우 로그인 메인으로 차단
     alert("관리자 권한이 없습니다. (Access Denied: No Admin Role)");
     location.href = "./index.html";
     return null;
   }
+
+  // 탭 DOM 요소 사전 선언 (TDZ 참조 오류 방지)
+  const tabClinics = document.getElementById("tab-clinics");
+  const contentClinics = document.getElementById("content-clinics");
+  const tabPermissions = document.getElementById("tab-permissions");
+  const contentPermissions = document.getElementById("content-permissions");
+
+  // 페이지 이탈 시 실시간 리스너 메모리 누수 방지
+  window.addEventListener("beforeunload", () => {
+    if (typeof unsubscribe === "function") unsubscribe();
+    if (typeof unsubscribeRoles === "function") unsubscribeRoles();
+  }, { once: true });
 
   // Firebase Auth 상태 감지 및 관리자 권한 검증
   onAuthStateChanged(auth, async (user) => {
@@ -1169,18 +1020,19 @@ function initPage() {
     }
 
     try {
-      // '통역요청' 컬럼 추가로 전체 컬럼이 19개가 됨에 따라 권한 확인 로딩 표시 colspan을 19로 수정
       reservationList.innerHTML = `<tr><td colspan="19" class="table-loading">권한을 확인하는 중입니다...</td></tr>`;
-      
-      // 권한 검증 및 UI 갱신 함수 실행
       const permissions = await verifyAndApplyPermissions(user);
       if (permissions) {
-        // 모든 탭 버튼 및 콘텐츠 숨김 처리 헬퍼 함수 - 8개 전체 관리 탭 및 패널 반영
+        // 인증 확인 후 문자 양식 로드 (인증 전 permission-denied 호출 방지)
+        if (typeof loadSmsTemplatesFromStorage === "function" && permissions.hasSms) {
+          loadSmsTemplatesFromStorage();
+        }
+
         const hideAllTabsAndContents = () => {
-          const tabs = [tabReservations, tabClinics, tabUsers, tabPermissions, tabSms, tabAds, tabPartners, tabInterpreters];
-          const contents = [contentReservations, contentClinics, contentUsers, contentPermissions, contentSms, contentAds, contentPartners, contentInterpreters];
-          tabs.forEach(t => { if (t) t.classList.remove("active"); });
-          contents.forEach(c => { if (c) c.style.display = "none"; });
+          const tabs = [tabReservations, tabClinics, tabUsers, tabPermissions, tabSms, tabAds, tabPartners, tabCompanies, tabInterpreters];
+          const contents = [contentReservations, contentClinics, contentUsers, contentPermissions, contentSms, contentAds, contentPartners, contentCompanies, contentInterpreters];
+          tabs.forEach((t) => { if (t) t.classList.remove("active"); });
+          contents.forEach((c) => { if (c) c.style.display = "none"; });
         };
 
         // 새로고침 시 기존에 선택해두었던 활성 탭 복원 시도 (클릭 핸들러가 switchTabSeamlessly 및 데이터 로드를 1회 실행함)
@@ -1232,11 +1084,7 @@ function initPage() {
     }
   });
 
-  // 탭 전환 이벤트 리스너
-  const tabClinics = document.getElementById("tab-clinics");
-  const contentClinics = document.getElementById("content-clinics");
-  const tabPermissions = document.getElementById("tab-permissions");
-  const contentPermissions = document.getElementById("content-permissions");
+  // (tabClinics, contentClinics, tabPermissions, contentPermissions는 상단에서 선언 완료)
 
   /**
    * 테이블 컨테이너 내부 화면을 마우스로 클릭하여 좌우로 부드럽게 끌어당길 수 있는 마우스 드래그 가로 스크롤 엔진
@@ -1465,11 +1313,12 @@ function initPage() {
                   e.target.textContent = "삭제 중...";
                   
                   try {
+                    // merge: true 적용으로 기존 senderNumber 필드가 덮어쓰기 삭제되는 치명적 버그 수정
                     await setDoc(doc(db, "settings", "solapi"), {
                       adminPhones: updatedPhones,
                       updatedAt: new Date().toISOString(),
                       updatedBy: auth.currentUser ? auth.currentUser.uid : "unknown"
-                    });
+                    }, { merge: true });
                     alert("성공적으로 삭제되었습니다.");
                     loadSolapiSettings();
                   } catch (err) {
@@ -1498,8 +1347,7 @@ function initPage() {
   // 회원 등급 로드 및 초기 시드 처리
   async function initRolesAndListen() {
     if (unsubscribeRoles) {
-      loadUsers(); // 이미 리스닝 중인 경우, 중복 리스너 등록은 방지하고 회원 목록은 즉시 로드
-      return; 
+      return;
     }
 
     const rolesCol = collection(db, "roles");
@@ -1568,10 +1416,7 @@ function initPage() {
       }
     })();
 
-    // 2. 최초 탭 클릭 시 대기 현상 방지를 위해 가입 회원 목록 즉시 선제 로드
-    loadUsers();
-
-    // 3. roles 실시간 감시는 동기적으로 즉시 시작
+    // roles 실시간 감시는 동기적으로 즉시 시작 (화면에 보이지 않는 회원 500명 강제 풀스캔 제거)
     const q = query(rolesCol, orderBy("createdAt", "asc"));
     const roleList = document.getElementById("role-list");
 
@@ -1579,14 +1424,14 @@ function initPage() {
       rolesCache = {};
       if (roleList) roleList.innerHTML = "";
 
-      // 동적 스위치 렌더링 헬퍼 함수
+      // 동적 스위치 렌더링 헬퍼 함수 (XSS 방지를 위해 roleKey/fieldName 이스케이프 적용)
       const makeToggleHTML = (roleKey, fieldName, value, isDisabled) => {
         const isChecked = value === true ? "checked" : "";
         const isOptDisabled = isDisabled ? "disabled" : "";
         return `
           <label class="switch-container">
             <input type="checkbox" class="role-perm-toggle" 
-              data-key="${roleKey}" data-field="${fieldName}" 
+              data-key="${escapeHtml(roleKey)}" data-field="${escapeHtml(fieldName)}" 
               ${isChecked} ${isOptDisabled}>
             <span class="switch-slider"></span>
           </label>
@@ -1664,7 +1509,7 @@ function initPage() {
     }, (error) => {
       console.error("Roles subscription error:", error);
       if (roleList) {
-        roleList.innerHTML = `<tr><td colspan="14" class="table-error" style="color:#fda4af; text-align:center; padding:1.5rem; background:rgba(244,63,94,0.05); border-radius:8px;">등급 정보를 불러올 수 없습니다. (Firestore 보안 규칙 배포 확인 필요)</td></tr>`;
+        roleList.innerHTML = `<tr><td colspan="15" class="table-error" style="color:#fda4af; text-align:center; padding:1.5rem; background:rgba(244,63,94,0.05); border-radius:8px;">등급 정보를 불러올 수 없습니다. (Firestore 보안 규칙 배포 확인 필요)</td></tr>`;
       }
     });
   }
@@ -1946,11 +1791,12 @@ function initPage() {
       Object.entries(rolesCache).forEach(([roleKey, roleLabel]) => {
         const isSelected = userData.role === roleKey ? "selected" : "";
         if (userData.role === roleKey) roleExistsInCache = true;
-        selectOptionsHTML += `<option value="${roleKey}" ${isSelected}>${roleLabel}</option>`;
+        selectOptionsHTML += `<option value="${escapeHtml(roleKey)}" ${isSelected}>${escapeHtml(roleLabel)}</option>`;
       });
 
       if (userData.role && !roleExistsInCache) {
-        selectOptionsHTML += `<option value="${userData.role}" selected>${userData.role} (미등록)</option>`;
+        const safeUnknownRole = escapeHtml(userData.role);
+        selectOptionsHTML += `<option value="${safeUnknownRole}" selected>${safeUnknownRole} (미등록)</option>`;
       }
 
       const safeUserId = escapeHtml(userId);
@@ -2467,11 +2313,12 @@ function initPage() {
           return;
         }
 
+        // merge: true 적용으로 기존 senderNumber 필드가 덮어쓰기 삭제되는 치명적 버그 수정
         await setDoc(solapiDocRef, {
           adminPhones: mergedPhones,
           updatedAt: new Date().toISOString(),
           updatedBy: auth.currentUser ? auth.currentUser.uid : "unknown"
-        });
+        }, { merge: true });
         
         alert(`${addedCount}개의 수신 번호가 성공적으로 추가되었습니다.`);
         if (phonesInputElement) phonesInputElement.value = "";
@@ -2593,19 +2440,22 @@ function initPage() {
           const q = query(usersCol, where("role", "==", roleKey));
           const usersSnap = await getDocs(q);
 
-          let updatePromises = [];
+          // writeBatch 일괄 커밋 및 메모리 캐시(allLoadedUsers/loadedUsersMap) 즉시 동기화
+          const roleBatch = writeBatch(db);
+          let batchOps = 0;
           usersSnap.forEach((userSnap) => {
             const userData = userSnap.data();
             if (userData.role === roleKey) {
-              updatePromises.push(updateDoc(doc(db, "users", userSnap.id), {
-                role: "user"
-              }));
+              roleBatch.update(doc(db, "users", userSnap.id), { role: "user" });
+              batchOps++;
+              if (loadedUsersMap[userSnap.id]) loadedUsersMap[userSnap.id].role = "user";
             }
           });
+          if (batchOps > 0) await roleBatch.commit();
+          allLoadedUsers.forEach((u) => {
+            if (u.role === roleKey) u.role = "user";
+          });
 
-          await Promise.all(updatePromises);
-          
-          // 2. 등급 삭제
           await deleteDoc(doc(db, "roles", roleKey));
           alert("등급이 정상적으로 삭제 처리되었습니다.");
         } catch (err) {
@@ -3517,8 +3367,8 @@ function initPage() {
 
     smsTemplateListContainer.innerHTML = smsTemplatesList.map((tpl) => {
       const isActive = (tpl.id === activeSmsTemplateId) ? "active" : "";
-      const safeLabel = String(tpl.label || "양식").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const safeId = String(tpl.id || "").replace(/"/g, "&quot;");
+      const safeLabel = escapeHtml(tpl.label || "양식");
+      const safeId = escapeHtml(tpl.id || "");
       return `
         <div class="sms-tpl-chip-group ${isActive}" data-tpl-id="${safeId}">
           <button type="button" class="sms-tpl-load-btn" data-action="load" data-tpl-id="${safeId}" title="클릭 시 '${safeLabel}' 양식의 제목과 본문을 입력창에 불러옵니다">
@@ -3862,8 +3712,33 @@ function initPage() {
     });
   }
 
-  // 페이지 로드 시 저장된 문자 양식 목록 초기화 실행
-  loadSmsTemplatesFromStorage();
+  // 문자 양식은 관리자 인증 완료 후 onAuthStateChanged 내부에서 안전하게 로드합니다.
+  const btnSyncUserMappings = document.getElementById("btn-sync-user-mappings");
+  if (btnSyncUserMappings) {
+    btnSyncUserMappings.addEventListener("click", async () => {
+      if (currentLoginUserRole !== "super_admin") {
+        alert("최고 관리자만 실행할 수 있는 보안 동기화 기능입니다.");
+        return;
+      }
+      if (!confirm("기존 가입 회원 전체의 아이디 로그인·계정찾기 보안 매핑(usernames / account_recovery)을 일괄 동기화하시겠습니까?")) {
+        return;
+      }
+      btnSyncUserMappings.disabled = true;
+      btnSyncUserMappings.textContent = "동기화 진행 중...";
+      try {
+        const res = await syncAllUsersPublicMappings((done, total) => {
+          btnSyncUserMappings.textContent = `동기화 중 (${done}/${total})...`;
+        });
+        alert(`총 ${res.syncedUsers}명의 회원 보안 매핑 동기화가 완료되었습니다.`);
+      } catch (err) {
+        console.error("보안 매핑 일괄 동기화 실패:", err);
+        alert("동기화 중 오류가 발생했습니다: " + (err.message || err));
+      } finally {
+        btnSyncUserMappings.disabled = false;
+        btnSyncUserMappings.textContent = "🔐 보안 매핑 일괄 동기화";
+      }
+    });
+  }
 
   // 문자발송 탭: '체크한 회원 문자 발송' 메인 실행 버튼 이벤트 핸들러 (솔라피 SMS/LMS 연동)
   const btnSmsSendSubmit = document.getElementById("btn-sms-send-submit");
@@ -3952,64 +3827,41 @@ function initPage() {
       let failCount = 0;
       const failDetails = [];
 
-      // 6. 각 수신자별로 #{이름} 치환 및 단문/장문 바이트 판별 후 솔라피 API 순차 발송
-      for (let i = 0; i < targetUsers.length; i++) {
-        const target = targetUsers[i];
-        const currentStep = i + 1;
-        const pct = Math.round((currentStep / targetUsers.length) * 100);
+      // 6. Cloudflare Workers 프록시를 통해 send-many 배치 발송 (클라이언트 시크릿 제거 + 발송 속도 대폭 향상)
+      if (progressText) {
+        progressText.textContent = `문자 일괄 발송 중... (${targetUsers.length}명)`;
+      }
+      if (progressPercent) progressPercent.textContent = "50%";
+      if (progressBar) progressBar.style.width = "50%";
 
-        if (progressText) {
-          progressText.textContent = `문자 발송 진행 중... (${currentStep} / ${targetUsers.length}명 - ${target.name})`;
-        }
-        if (progressPercent) progressPercent.textContent = `${pct}%`;
-        if (progressBar) progressBar.style.width = `${pct}%`;
-
-        // 개인화 #{이름} 태그를 실제 회원 성명으로 치환
+      const batchMessages = targetUsers.map((target) => {
         const personalizedText = rawMessage.replace(/#\{이름\}/g, target.name);
         const personalizedBytes = calculateSmsByteLength(personalizedText);
         const sendType = personalizedBytes <= 90 ? "SMS" : "LMS";
+        const msgObj = {
+          to: target.cleanPhone,
+          from: senderNumber,
+          type: sendType,
+          text: personalizedText
+        };
+        if (sendType === "LMS") msgObj.subject = subjectText;
+        return msgObj;
+      });
 
-        try {
-          const messagePayload = {
-            to: target.cleanPhone,
-            from: senderNumber,
-            type: sendType,
-            text: personalizedText
-          };
-          if (sendType === "LMS") {
-            messagePayload.subject = subjectText;
-          }
+      const batchRes = await sendViaSolapiProxy(SOLAPI_PROXY_URL, auth, {
+        mode: "send-many",
+        messages: batchMessages
+      });
 
-          let response;
-          if (SOLAPI_PROXY_URL) {
-            response = await fetch(SOLAPI_PROXY_URL, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "send", payload: { message: messagePayload } })
-            });
-          } else {
-            const authHeader = await createSolapiAuthHeader(SOLAPI_API_KEY, SOLAPI_API_SECRET);
-            response = await fetch("https://api.solapi.com/messages/v4/send", {
-              method: "POST",
-              headers: {
-                "Authorization": authHeader,
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({ message: messagePayload })
-            });
-          }
-
-          const responseData = await response.json();
-          if (!response.ok) {
-            throw new Error(responseData.errorMessage || `HTTP ${response.status}`);
-          }
-          successCount++;
-        } catch (sendErr) {
-          console.error(`회원 문자 발송 실패 (${target.name} / ${target.cleanPhone}):`, sendErr);
-          failCount++;
-          failDetails.push(`${target.name}(${target.formattedPhone}): ${sendErr.message}`);
-        }
+      if (batchRes.ok) {
+        successCount = targetUsers.length;
+      } else {
+        failCount = targetUsers.length;
+        failDetails.push(batchRes.error || "프록시 발송 실패");
       }
+
+      if (progressPercent) progressPercent.textContent = "100%";
+      if (progressBar) progressBar.style.width = "100%";
 
       // 7. 발송 완료 후 UI 복원 및 결과 리포트 알림
       delete btnSmsSendSubmit.dataset.sending;
@@ -4198,7 +4050,7 @@ function initPage() {
             <span class="clinic-order-num">${clinicOrder}</span>
           </td>
           <td style="text-align: center;">
-            <img src="${safeClinicImg}" alt="Clinic" style="width: 50px; height: 35px; object-fit: cover; border-radius: 4px;" onerror="this.src='/img/clinic_1_dermatology.png'">
+            <img src="${safeClinicImg}" alt="Clinic" loading="lazy" decoding="async" style="width: 50px; height: 35px; object-fit: cover; border-radius: 4px;" onerror="this.src='/img/clinic_1_dermatology.webp'">
           </td>
           <td class="font-bold">${escapeHtml(clinic.name || "-")} <br><small style="color:var(--text-secondary);">${escapeHtml(clinic.englishName || "-")}</small></td>
           <td>${deptsHTML}</td>
@@ -4213,8 +4065,6 @@ function initPage() {
                 data-desc="${escapeHtml(clinic.desc || '')}"
                 data-address="${escapeHtml(clinic.address || '')}"
                 data-depts="${escapeHtml((clinic.depts || []).join(','))}"
-                
-                /* [다국어 지원] 수정 폼 기본값 노출을 위한 14개 국어 속성 결합 */
                 data-nameen="${escapeHtml(clinic.name_en || '')}"
                 data-deptsen="${escapeHtml((clinic.depts_en || []).join(','))}"
                 data-addressen="${escapeHtml(clinic.address_en || '')}"
@@ -4284,8 +4134,6 @@ function initPage() {
                 data-deptsbn="${escapeHtml((clinic.depts_bn || []).join(','))}"
                 data-addressbn="${escapeHtml(clinic.address_bn || '')}"
                 data-descbn="${escapeHtml(clinic.desc_bn || '')}"
-
-                /* 병원 사진 수정을 위해 기존 이미지 데이터 전송 속성 추가 */
                 data-image="${escapeHtml(sanitizeUrl(clinic.image, ''))}"
                 style="height: 28px; line-height: 1; padding: 0.35rem 0.65rem; font-size: 0.8rem; border-radius: 6px; background: #0284c7; color: white; border: none; cursor: pointer;"
               >수정</button>
@@ -4832,17 +4680,17 @@ function initPage() {
   const btnCancelAdEdit = document.getElementById("btn-cancel-ad-edit");
   const btnSubmitAd = document.getElementById("btn-submit-ad");
 
-  // 메인 홈 광고 배너 로컬 캐시 무효화 공통 헬퍼 함수 (SWR 캐시 및 구형 키 일괄 삭제)
+  // 메인 홈 광고 배너 로컬 캐시 무효화 공통 헬퍼 함수 (키 스냅샷 배열 순회로 삭제 누락 버그 방지)
   const invalidateAdsCache = () => {
     try {
-      localStorage.removeItem("cached_home_ads");
-      localStorage.removeItem("cached_home_ads_data");
+      const keysToRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (key && key.startsWith("cached_home_ads")) {
-          localStorage.removeItem(key);
+          keysToRemove.push(key);
         }
       }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
     } catch (e) {
       console.warn("Storage invalidation notice:", e);
     }
@@ -5125,15 +4973,15 @@ function initPage() {
           invalidateAdsCache();
         }
 
-        // 폼 초기화 및 일반 모드로의 강제 복원
+        // 폼 초기화 및 일반 모드로의 복원
         resetAdForm();
-        loadAds(); // 테이블 리프레시
+        loadAds();
       } catch (error) {
         console.error("Save ad failed:", error);
         alert("광고 저장에 실패했습니다: " + error.message);
+        submitBtn.textContent = editId ? "수정 완료" : "광고 등록하기";
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = editId ? "수정 완료" : "광고 등록하기";
       }
     });
   }
@@ -5573,9 +5421,9 @@ function initPage() {
       } catch (error) {
         console.error("기업정보 저장 실패:", error);
         alert("기업정보 저장에 실패했습니다: " + error.message);
+        submitBtn.textContent = editId ? "수정 완료" : "기업정보 등록하기";
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = editId ? "수정 완료" : "기업정보 등록하기";
       }
     });
   }
@@ -6814,7 +6662,7 @@ function initPage() {
         adminPartnerList.innerHTML = `
           <tr>
             <td colspan="6" style="text-align: center; color: #ef4444; padding: 2rem;">
-              목록 로딩 중 오류가 발생했습니다: ${err.message}
+              목록 로딩 중 오류가 발생했습니다: ${escapeHtml(err.message)}
             </td>
           </tr>
         `;

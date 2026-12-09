@@ -160,7 +160,7 @@ export const i18n = {
     placeholderAlienNo: "例: 950101-1******",
     labelVisaExpiry: "在留期間満了日 *",
     labelDob: "生年月日 *",
-    labelDate: "予約希望일 *",
+    labelDate: "予約希望日 *",
     // 15개국어 다국어 지원용 예약희망시간 필드 라벨 정의
     labelTime: "予約希望時間 *",
     // 15개국어 다국어 지원용 예약희망시간 드롭다운 기본 안내 문구
@@ -609,7 +609,7 @@ export const i18n = {
     placeholderAddress: "උදා: Seoul, Gangnam-gu, Teheran-ro 123",
     labelSymptoms: "දැනට පවතින රෝග ලක්ෂණ *",
     placeholderSymptoms: "ඔබට පවතින ප්‍රධාන රෝග ලක්ෂණ විස්තරාත්මකව සඳහන් කරන්න (උදා: දත් කැක්කුම, සමේ පලු දැමීම, සෙම්ප්‍රතිශ්‍යාව ආදිය)",
-    labelPhone: "தொலைபேசி எண் (සම්බන්ධතා අංකය) *",
+    labelPhone: "දුරකථන අංකය (සම්බන්ධතා අංකය) *",
     placeholderPhone: "උදා: 010-1234-5678",
     labelInterpretation: "භාෂා පරිවර්තක ඉල්ලීම *",
     interpretationPlaceholder: "කරුණාකර තෝරන්න",

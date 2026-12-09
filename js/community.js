@@ -1,15 +1,18 @@
 /**
- * =========================================================================
- * IGPartners 커뮤니티 전용 마스터 JavaScript 모듈 - Full Clean Rebuild]
- * 이중/삼중 호출과 얽힌 비동기 구문을 전면 제거하고 단일 동기화 구조로 깨끗하게 새로 작성]
- * =========================================================================
+ * IGPartners 커뮤니티 전용 마스터 JavaScript 모듈
+ * - 대용량 본문/첨부파일 서브컬렉션 분리(detail/body)로 목록 로딩 대역폭 최적화
+ * - 비밀글/권한 검증, XSS 방어, 중복 제출 방지 및 조회수 원자적 증분(increment) 적용
  */
 
-import { auth, db } from "./firebase-db.js?v=261204_1";
-import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261204_1";
-import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261204_1";
+import { auth, db } from "./firebase-db.js?v=261209_2";
+import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261209_2";
+import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261209_2";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, query, limit, orderBy, addDoc, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// 중복 제출 방지 플래그
+let isSubmittingPost = false;
+let isSubmittingComment = false;
 
 // 기본 회원 등급 목록은 공통 설정 모듈(lang-config.js)에서 가져오고 Firestore roles 컬렉션과 동기화
 let availableRoles = DEFAULT_AVAILABLE_ROLES.map(r => ({ ...r }));
@@ -18,8 +21,116 @@ let availableRoles = DEFAULT_AVAILABLE_ROLES.map(r => ({ ...r }));
 const ALL_ROLE_KEYS = availableRoles.map(r => r.key);
 const ADMIN_ROLE_KEYS = ["super_admin", "admin", "admin_user"];
 
-// 작성자 UID별 최신 회원 등급(role) 메모리 캐시 (동일 작성자 중복 조회 방지로 Firestore 무료 읽기 절감)
+// 작성자 UID별 최신 회원 등급(role) 캐시 키 및 메모리 캐시 (세션 스토리지 연동으로 페이지 재진입 시 중복 Firestore 읽기 차단)
+const AUTHOR_ROLE_CACHE_STORAGE_KEY = "community_author_roles_cache_v1";
+const COMMUNITY_POSTS_CACHE_KEY = "community_cached_posts_v1";
+
 const authorProfileRoleCache = new Map();
+try {
+  const savedRolesRaw = sessionStorage.getItem(AUTHOR_ROLE_CACHE_STORAGE_KEY);
+  if (savedRolesRaw) {
+    const parsedRoles = JSON.parse(savedRolesRaw);
+    if (parsedRoles && typeof parsedRoles === "object") {
+      Object.entries(parsedRoles).forEach(([uid, role]) => {
+        if (uid) authorProfileRoleCache.set(uid, String(role || ""));
+      });
+    }
+  }
+} catch (e) { }
+
+/**
+ * 메모리에 축적된 작성자 등급 캐시를 sessionStorage에 동기화하여 페이지 이동 후에도 재사용할 수 있도록 저장
+ */
+function persistAuthorRoleCache() {
+  try {
+    const serialized = {};
+    authorProfileRoleCache.forEach((role, uid) => {
+      serialized[uid] = role;
+    });
+    sessionStorage.setItem(AUTHOR_ROLE_CACHE_STORAGE_KEY, JSON.stringify(serialized));
+  } catch (e) { }
+}
+
+/**
+ * 로컬 스토리지에 캐시된 경량 게시글 목록(SWR)을 불러와 0ms 즉시 렌더링에 사용
+ * @returns {Array<Object>} 캐시된 경량 게시글 배열 (없거나 손상된 경우 빈 배열)
+ */
+function loadCachedCommunityPosts() {
+  try {
+    const raw = localStorage.getItem(COMMUNITY_POSTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return [];
+    return parsed.map((item) => ({
+      ...item,
+      photos: Array.isArray(item.photos) ? item.photos : [],
+      files: Array.isArray(item.files) ? item.files : [],
+      photoCount: typeof item.photoCount === "number" ? item.photoCount : 0,
+      fileCount: typeof item.fileCount === "number" ? item.fileCount : 0,
+      isCacheOnly: true
+    }));
+  } catch (e) {
+    return [];
+  }
+}
+
+/**
+ * 게시글 목록에서 대용량 본문(contentHtml) 및 첨부 Base64 데이터를 제외한 경량 메타데이터만 추출해 로컬 스토리지에 저장
+ * @param {Array<Object>} posts - 최신 Firestore 게시글 목록 배열
+ */
+function saveCachedCommunityPosts(posts) {
+  if (!Array.isArray(posts)) return;
+  try {
+    const lightweight = posts.slice(0, 50).map((p) => ({
+      id: p.id || "",
+      no: p.no || 0,
+      board: p.board || "notice",
+      prefix: p.prefix || "일반",
+      title: p.title || "제목 없음",
+      content: typeof p.content === "string" ? p.content.slice(0, 180) : "",
+      authorUid: p.authorUid || "",
+      rawIsSecret: p.rawIsSecret === true,
+      isSecret: p.isSecret === true,
+      isNotice: p.isNotice === true,
+      commentCount: typeof p.commentCount === "number" ? p.commentCount : 0,
+      photoCount: Array.isArray(p.photos) && p.photos.length > 0 ? p.photos.length : (p.photoCount || 0),
+      fileCount: Array.isArray(p.files) && p.files.length > 0 ? p.files.length : (p.fileCount || 0),
+      isNew: p.isNew === true,
+      authorName: p.authorName || "회원",
+      savedAuthorRole: p.savedAuthorRole || "",
+      authorRoleKey: p.authorRoleKey || "",
+      authorRole: p.authorRole || "U",
+      date: p.date || "",
+      views: p.views || "1",
+      rawViews: typeof p.rawViews === "number" ? p.rawViews : parseInt(p.views || "1", 10),
+      timestampMs: p.timestampMs || 0
+    }));
+    localStorage.setItem(COMMUNITY_POSTS_CACHE_KEY, JSON.stringify(lightweight));
+  } catch (e) {
+    console.warn("[Community] 경량 게시글 목록 캐시 저장 실패:", e);
+  }
+}
+
+/**
+ * 브라우저 캐시가 전혀 없는 최초 방문 시 빈 화면(0개의 글) 대신 다크 테마 스켈레톤 로딩 행을 렌더링
+ */
+function renderCommunityLoadingSkeleton() {
+  const tbody = document.getElementById("cafe-post-tbody");
+  const totalCountEl = document.getElementById("total-count-display");
+  if (totalCountEl) totalCountEl.textContent = "불러오는 중...";
+  if (!tbody) return;
+
+  const skeletonRows = Array.from({ length: 6 }, () => `
+    <tr class="cafe-skeleton-row" aria-hidden="true">
+      <td class="cafe-col-no"><span class="cafe-skeleton-bar skeleton-no"></span></td>
+      <td class="cafe-col-title"><span class="cafe-skeleton-bar skeleton-title"></span></td>
+      <td class="cafe-col-author"><span class="cafe-skeleton-bar skeleton-author"></span></td>
+      <td class="cafe-col-date"><span class="cafe-skeleton-bar skeleton-date"></span></td>
+      <td class="cafe-col-views"><span class="cafe-skeleton-bar skeleton-views"></span></td>
+    </tr>
+  `).join("");
+  tbody.innerHTML = skeletonRows;
+}
 
 /**
  * 3가지 관리자 등급(super_admin, admin, admin_user)에 해당하는 경우 공식 등급명을 반환하는 헬퍼
@@ -139,12 +250,13 @@ function resolveCommentAuthorDisplay(comment) {
 }
 
 /**
- * 목록 내 고유 작성자 UID별로 users 컬렉션에서 회원 등급(role)을 일괄 조회해 메모리 캐시에 동기화
- * - 이미 메모리 캐시에 존재하는 UID는 재조회하지 않아 불필요한 Firestore 읽기를 차단합니다.
+ * 목록 내 고유 작성자 UID별로 users 컬렉션에서 회원 등급(role)을 일괄 조회해 메모리 및 세션 캐시에 동기화
+ * - 이미 캐시에 존재하는 UID는 재조회하지 않아 불필요한 Firestore 읽기를 차단합니다.
  * @param {Array<Object>} items - authorUid 속성을 포함한 게시글 또는 댓글 객체 배열
+ * @returns {Promise<boolean>} 새로 조회되어 캐시에 추가된 UID가 있으면 true
  */
 async function ensureAuthorsRolesCached(items) {
-  if (!Array.isArray(items) || items.length === 0) return;
+  if (!Array.isArray(items) || items.length === 0) return false;
 
   const missingUids = Array.from(new Set(
     items
@@ -166,22 +278,32 @@ async function ensureAuthorsRolesCached(items) {
         authorProfileRoleCache.set(uid, "");
       }
     }));
+    persistAuthorRoleCache();
+    return true;
   }
+  return false;
 }
 
 /**
  * 불러온 게시글 목록의 고유 작성자 UID별로 users 컬렉션에서 회원 등급(role)을 일괄 조회해 동기화
  * @param {Array<Object>} posts - 게시글 객체 배열
+ * @returns {Promise<boolean>} 기존 표시 등급과 달라진 항목이 있으면 true
  */
 async function syncPostAuthorsRoles(posts) {
-  if (!Array.isArray(posts) || posts.length === 0) return;
+  if (!Array.isArray(posts) || posts.length === 0) return false;
 
   await ensureAuthorsRolesCached(posts);
 
+  let hasRoleChanged = false;
   posts.forEach((post) => {
     const resolvedUidRole = post.authorUid ? (authorProfileRoleCache.get(post.authorUid) || "") : "";
-    post.authorRoleKey = resolvedUidRole || post.savedAuthorRole || "";
+    const nextRoleKey = resolvedUidRole || post.savedAuthorRole || "";
+    if (post.authorRoleKey !== nextRoleKey) {
+      post.authorRoleKey = nextRoleKey;
+      hasRoleChanged = true;
+    }
   });
+  return hasRoleChanged;
 }
 
 // 기본 6대 커뮤니티 카테고리 정의 - readPermission(열람 권한), writeRoles(글쓰기 허용 등급 배열), description(주의 및 설명)
@@ -368,22 +490,13 @@ function compressImage(inputData, maxDimension = 900, quality = 0.72, callback =
 window.compressImage = compressImage;
 
 /**
- * DOM 로드 완료 및 지연 로딩 시점 감지 커뮤니티 메인 초기화 엔진 - 0ms 즉각 반응 구조]
+ * DOM 로드 완료 및 지연 로딩 시점 감지 커뮤니티 메인 초기화 엔진
  */
 function initCommunityPage() {
-  const guardOverlay = document.getElementById("community-login-guard");
   const mainContent = document.getElementById("community-main-content");
-  const btnGuardLogin = document.getElementById("btn-guard-login");
-
-  // 비로그인 회원도 커뮤니티 목록 및 글을 자유롭게 열람할 수 있도록 메인 콘텐츠를 상시 표시
-  if (guardOverlay) guardOverlay.style.display = "none";
   if (mainContent) mainContent.style.display = "grid";
 
-  // 페이지 진입 즉시 메모리에 있는 기본 카테고리를 0ms에 선렌더링하여 메뉴 깜빡임과 딜레이 제거
-  renderSidebarMenu();
-  renderWriteBoardSelect();
-
-  // 2단계 최적화 - 세션 인증 캐시를 즉시 읽어 사이드바 프로필('이희승/최고관리자/설정')을 0ms에 선표출하여 깜빡임 제거
+  // 세션 인증 캐시를 즉시 읽어 사이드바 프로필 선표출
   try {
     const rawUserCache = sessionStorage.getItem("auth_user_cache");
     if (rawUserCache) {
@@ -394,7 +507,7 @@ function initCommunityPage() {
       const btnSidebarSetting = document.getElementById("btn-sidebar-setting");
 
       if (uCache.displayName && nameEl) nameEl.textContent = uCache.displayName;
-      if (uCache.photoURL && photoEl) photoEl.src = uCache.photoURL;
+      if (uCache.photoURL && photoEl) photoEl.src = sanitizeUrl(uCache.photoURL, "https://lh3.googleusercontent.com/a/default-user=s96-c");
 
       if (uCache.uid) {
         window.currentUserUid = uCache.uid;
@@ -423,14 +536,24 @@ function initCommunityPage() {
     console.warn("[Community] 프로필 캐시 즉시 동기화 예외:", e);
   }
 
-  // SWR 패턴 - Firestore 비동기 응답 대기 전, 로컬 캐시 기반으로 사이드바 메뉴 0초 즉시 바인딩
+  // SWR 패턴: 초기 사이드바 메뉴와 글쓰기 드롭다운 1회만 렌더링
   renderSidebarMenu();
   renderWriteBoardSelect();
+
+  const cachedPosts = loadCachedCommunityPosts();
+  if (cachedPosts.length > 0) {
+    window.rawFirestorePosts = cachedPosts;
+    window.combinedPosts = [...cachedPosts];
+    renderCommunityTable();
+  } else {
+    // 캐시가 없는 최초 방문 시에는 빈 화면(0개의 글) 대신 스켈레톤 로딩 UI 표시
+    renderCommunityLoadingSkeleton();
+  }
 
   // 1. 카테고리 설정 최신 동기화
   loadCommunityCategories();
 
-  // 2. 게시글 목록 최신 동기화
+  // 2. 게시글 목록 백그라운드 최신 동기화 (새 글 및 수정사항 자동 반영)
   fetchCommunityPosts();
 
   // 3. Auth 로그인 세션 수신 - 비로그인 시에도 커뮤니티 목록 및 글 열람은 상시 허용
@@ -465,9 +588,9 @@ function initCommunityPage() {
           else if (uData.role === "partner") userTier = "협력사";
         }
 
-        // 로그인한 사용자의 등급(role)에 부여된 '커뮤니티설정(hasCommunitySettings)' 권한 조회
+        // 로그인한 사용자의 실제 Firestore 등급(role)으로만 '커뮤니티설정(hasCommunitySettings)' 권한 검증
         const roleKey = (window.currentUserRole || "user").toLowerCase();
-        if (roleKey === "super_admin" || userTier === "최고관리자" || userName === "최고관리자") {
+        if (roleKey === "super_admin") {
           canCommunitySetting = true;
         } else {
           const roleDocSnap = await getDoc(doc(db, "roles", roleKey));
@@ -530,18 +653,12 @@ function initCommunityPage() {
     }
   });
 
-  // 프로필 타일의 커뮤니티 '설정' 버튼 클릭 시 우측 메인 영역을 카테고리 관리 에디터 화면으로 전환
+  // 프로필 타일의 커뮤니티 '설정' 버튼 단일 이벤트 바인딩 (중복 실행 방지)
   const btnSidebarSetting = document.getElementById("btn-sidebar-setting");
-  if (btnSidebarSetting) {
+  if (btnSidebarSetting && !btnSidebarSetting.dataset.settingBound) {
+    btnSidebarSetting.dataset.settingBound = "true";
     btnSidebarSetting.addEventListener("click", () => {
       showCafeCategoryManageSection();
-    });
-  }
-
-  if (btnGuardLogin) {
-    btnGuardLogin.addEventListener("click", () => {
-      const btnLoginHeader = document.getElementById("btn-login");
-      if (btnLoginHeader) btnLoginHeader.click();
     });
   }
 
@@ -625,6 +742,9 @@ async function fetchCommunityPosts() {
         const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
         const isWithinOneWeek = timestampMs > 0 && (Date.now() - timestampMs) <= sevenDaysMs;
 
+        const savedAuthorRole = typeof data.authorRole === "string" ? data.authorRole.trim().toLowerCase() : "";
+        const cachedAuthorRole = data.authorUid ? (authorProfileRoleCache.get(data.authorUid) || "") : "";
+
         fetched.push({
           id: docSnap.id,
           board: targetBoard,
@@ -632,26 +752,35 @@ async function fetchCommunityPosts() {
           title: data.title || "제목 없음",
           content: data.content || "",
           contentHtml: data.contentHtml || "",
+          tags: data.tags || "",
           authorUid: data.authorUid || "",
           rawIsSecret: data.isSecret === true,
           isSecret: isSecretPost,
+          isNotice: data.isNotice === true,
           commentCount: typeof data.commentCount === "number" ? data.commentCount : parseInt(data.commentCount || "0", 10),
           photos: safePhotos,
           files: safeFiles,
+          photoCount: safePhotos.length,
+          fileCount: safeFiles.length,
           isNew: isWithinOneWeek,
           authorName: data.authorName || "회원",
-          savedAuthorRole: typeof data.authorRole === "string" ? data.authorRole.trim().toLowerCase() : "",
-          authorRoleKey: typeof data.authorRole === "string" ? data.authorRole.trim().toLowerCase() : "",
+          savedAuthorRole: savedAuthorRole,
+          authorRoleKey: cachedAuthorRole || savedAuthorRole,
           authorRole: "U",
           date: formattedDate,
           views: data.views ? String(data.views) : "1",
           rawViews: parseInt(data.views || "1", 10),
-          timestampMs: timestampMs
+          timestampMs: timestampMs,
+          isCacheOnly: false
         });
       } catch (e) {}
     });
   } catch (err) {
     console.error("Firestore 로드 예외:", err);
+    // 네트워크 일시 오류 시 이미 캐시된 목록이 화면에 표시되어 있다면 빈 화면으로 덮어쓰지 않고 유지
+    if (window.combinedPosts && window.combinedPosts.length > 0) {
+      return;
+    }
   }
 
   // 타임스탬프 내림차순 정렬
@@ -661,13 +790,36 @@ async function fetchCommunityPosts() {
     item.no = fetched.length - idx;
   });
 
-  // 기존 DB 게시글의 작성자 UID를 바탕으로 최신 회원 등급을 동기화(실명 노출 방지 및 3대 관리자 등급명 치환)
-  await syncPostAuthorsRoles(fetched);
+  // 상세보기 중인 게시글이 있다면 목록 교체 후에도 인덱스가 어긋나지 않도록 현재 글 ID 추적
+  const detailSection = document.getElementById("cafe-post-detail-section");
+  let activeDetailPostId = "";
+  if (detailSection && detailSection.style.display !== "none" && detailSection.dataset.currentPostIndex !== undefined) {
+    const prevIdx = Number(detailSection.dataset.currentPostIndex);
+    const prevPost = window.combinedPosts ? window.combinedPosts[prevIdx] : null;
+    if (prevPost && prevPost.id) activeDetailPostId = prevPost.id;
+  }
 
   window.rawFirestorePosts = fetched;
   window.combinedPosts = [...fetched];
 
+  if (activeDetailPostId && detailSection) {
+    const newIdx = window.combinedPosts.findIndex(p => p.id === activeDetailPostId);
+    if (newIdx !== -1) {
+      detailSection.dataset.currentPostIndex = String(newIdx);
+    }
+  }
+
+  // 작성자별 users 컬렉션 추가 조회(워터폴)를 기다리지 않고 먼저 목록을 즉시 렌더링 및 경량 캐시 갱신
+  saveCachedCommunityPosts(fetched);
   renderCommunityTable();
+
+  // 미캐시 작성자 등급만 백그라운드에서 비동기 동기화하고, 표시 등급이 바뀐 경우에만 조용히 재렌더링
+  syncPostAuthorsRoles(fetched).then((hasRoleChanged) => {
+    if (hasRoleChanged) {
+      saveCachedCommunityPosts(window.rawFirestorePosts);
+      renderCommunityTable();
+    }
+  }).catch(() => {});
 }
 
 window.fetchCommunityPosts = fetchCommunityPosts;
@@ -698,12 +850,14 @@ function renderCommunityTable() {
 
     if (keywordFilter) {
       const titleMatch = post.title.toLowerCase().includes(keywordFilter);
-      // 관리자 등급 게시글은 화면에 표기되는 등급명 기준으로 작성자 검색을 매칭해 실명 역검색을 방지
       const authorMatch = resolvePostAuthorDisplay(post).displayName.toLowerCase().includes(keywordFilter);
       const contentMatch = (post.content || "").toLowerCase().includes(keywordFilter);
+      const commentAuthors = Array.isArray(post.commentAuthors) ? post.commentAuthors.join(" ").toLowerCase() : "";
+      const commentMatch = commentAuthors.includes(keywordFilter);
       if (targetFilter === "title" && !titleMatch) return false;
       if (targetFilter === "author" && !authorMatch) return false;
-      if (targetFilter === "all" && !titleMatch && !authorMatch && !contentMatch) return false;
+      if (targetFilter === "comment" && !commentMatch && !authorMatch) return false;
+      if (targetFilter === "all" && !titleMatch && !authorMatch && !contentMatch && !commentMatch) return false;
     }
 
     return true;
@@ -782,11 +936,13 @@ function renderCommunityTable() {
     }
 
     let mediaBadges = "";
-    if (post.photos && post.photos.length > 0) {
-      mediaBadges += `<span class="badge-general" style="background: rgba(0, 243, 255, 0.15); color: #00f3ff; font-size: 0.75rem; margin-left: 0.35rem;"><i class="fa-regular fa-image"></i> ${post.photos.length}</span>`;
+    const photoCount = Array.isArray(post.photos) && post.photos.length > 0 ? post.photos.length : (post.photoCount || 0);
+    const fileCount = Array.isArray(post.files) && post.files.length > 0 ? post.files.length : (post.fileCount || 0);
+    if (photoCount > 0) {
+      mediaBadges += `<span class="badge-general" style="background: rgba(0, 243, 255, 0.15); color: #00f3ff; font-size: 0.75rem; margin-left: 0.35rem;"><i class="fa-regular fa-image"></i> ${photoCount}</span>`;
     }
-    if (post.files && post.files.length > 0) {
-      mediaBadges += `<span class="badge-general" style="background: rgba(192, 132, 252, 0.15); color: #c084fc; font-size: 0.75rem; margin-left: 0.35rem;"><i class="fa-solid fa-paperclip"></i> ${post.files.length}</span>`;
+    if (fileCount > 0) {
+      mediaBadges += `<span class="badge-general" style="background: rgba(192, 132, 252, 0.15); color: #c084fc; font-size: 0.75rem; margin-left: 0.35rem;"><i class="fa-solid fa-paperclip"></i> ${fileCount}</span>`;
     }
 
     let secretBadge = "";
@@ -841,9 +997,9 @@ function renderCommunityTable() {
               ${authorRoleBadgeHtml}
             </span>
             <span class="meta-divider">·</span>
-            <span class="meta-date">${post.date}</span>
+            <span class="meta-date">${escapeHtml(post.date)}</span>
             <span class="meta-divider">·</span>
-            <span class="meta-views">조회 ${post.views}</span>
+            <span class="meta-views">조회 ${escapeHtml(post.views)}</span>
           </div>
         </td>
         
@@ -856,10 +1012,10 @@ function renderCommunityTable() {
         </td>
         
         <!-- 데스크톱 작성일 컬럼 -->
-        <td class="cafe-col-date" style="color: #64748b;">${post.date}</td>
+        <td class="cafe-col-date" style="color: #64748b;">${escapeHtml(post.date)}</td>
         
         <!-- 데스크톱 조회수 컬럼 -->
-        <td class="cafe-col-views" style="color: #64748b;">${post.views}</td>
+        <td class="cafe-col-views" style="color: #64748b;">${escapeHtml(post.views)}</td>
       </tr>
     `;
   };
@@ -933,9 +1089,10 @@ window.changeCommunityPage = function(pageNum) {
 };
 
 /**
- * 게시글 상세 보기 뷰 및 카테고리별 글 열람 권한 검증 모듈]
+ * 게시글 상세 보기 뷰 및 카테고리별 글 열람 권한 검증 모듈
+ * - SWR 경량 캐시 목록에서 백그라운드 동기화 완료 전 즉시 클릭한 경우 해당 글 1건의 본문·첨부파일을 단건 로드해 표시합니다.
  */
-function showCafeDetailSection(postIndex) {
+async function showCafeDetailSection(postIndex) {
   const postListSection = document.getElementById("cafe-post-list-section");
   const postWriteSection = document.getElementById("cafe-post-write-section");
   const postDetailSection = document.getElementById("cafe-post-detail-section");
@@ -987,20 +1144,78 @@ function showCafeDetailSection(postIndex) {
   if (postCategoryManageSection) postCategoryManageSection.style.display = "none";
   postDetailSection.style.display = "block";
 
-  const currentVal = parseInt(post.rawViews || post.views || "1", 10);
-  post.rawViews = currentVal + 1;
-  post.views = String(post.rawViews);
+  // 대용량 본문 서브컬렉션(detail/body) 또는 SWR 경량 캐시 항목을 상세 진입 시 1건만 지연 로드
+  const needsDetailLoad = Boolean(
+    post.id &&
+    !post.id.startsWith("local-") &&
+    (post.isCacheOnly || (post.hasDetailSubdoc && !post._detailLoaded))
+  );
+  if (needsDetailLoad) {
+    postDetailSection.innerHTML = `
+      <div style="text-align: center; padding: 4rem 1rem; color: #94a3b8; font-size: 0.95rem;">
+        <i class="fa-solid fa-spinner fa-spin" style="color: #00f3ff; margin-right: 0.5rem;"></i>
+        게시글 본문과 첨부파일을 불러오는 중입니다...
+      </div>
+    `;
+    try {
+      // 1순위: 분리된 detail/body 서브컬렉션 조회 (신규 최적화 게시글)
+      let fullData = null;
+      const detailSnap = await getDoc(doc(db, "community_posts", post.id, "detail", "body"));
+      if (detailSnap.exists()) {
+        fullData = detailSnap.data();
+      } else {
+        // 2순위: 기존 루트 문서 폴백 조회 (과거 게시글 100% 하위 호환)
+        const fullSnap = await getDoc(doc(db, "community_posts", post.id));
+        if (fullSnap.exists()) fullData = fullSnap.data();
+      }
 
-  if (typeof window.renderCommunityTable === "function") {
-    window.renderCommunityTable();
+      if (fullData) {
+        post.content = fullData.content || post.content || "";
+        post.contentHtml = fullData.contentHtml || "";
+        if (fullData.tags !== undefined) post.tags = fullData.tags || "";
+        post.photos = Array.isArray(fullData.photos)
+          ? fullData.photos.map((p) => ({
+              name: typeof p === "object" && p !== null ? p.name || "" : "",
+              dataUrl: typeof p === "object" && p !== null ? p.dataUrl || "" : ""
+            }))
+          : [];
+        post.files = Array.isArray(fullData.files)
+          ? fullData.files.map((f) => ({
+              name: typeof f === "object" && f !== null ? f.name || "" : "",
+              size: typeof f === "object" && f !== null ? f.size || "" : "",
+              dataUrl: typeof f === "object" && f !== null ? f.dataUrl || "" : ""
+            }))
+          : [];
+        post.photoCount = post.photos.length || post.photoCount || 0;
+        post.fileCount = post.files.length || post.fileCount || 0;
+        post.isCacheOnly = false;
+        post._detailLoaded = true;
+      }
+    } catch (e) {
+      console.warn("[Community] 단건 게시글 상세 로드 예외:", e);
+    }
   }
 
-  if (post.id && !post.id.startsWith("local-")) {
+  // 조회수 중복 증가 방지(세션당 글 1회) 및 원자적 increment(1) 업데이트 (로그인 시에만 DB 기록)
+  const viewedKey = "community_viewed_posts_session";
+  let viewedIds = [];
+  try {
+    viewedIds = JSON.parse(sessionStorage.getItem(viewedKey) || "[]");
+  } catch {}
+  if (post.id && !viewedIds.includes(post.id)) {
+    viewedIds.push(post.id);
     try {
+      sessionStorage.setItem(viewedKey, JSON.stringify(viewedIds.slice(-200)));
+    } catch {}
+    const currentVal = parseInt(post.rawViews || post.views || "1", 10);
+    post.rawViews = currentVal + 1;
+    post.views = String(post.rawViews);
+
+    if (auth.currentUser && !post.id.startsWith("local-")) {
       updateDoc(doc(db, "community_posts", post.id), {
-        views: post.rawViews
+        views: increment(1)
       }).catch(() => {});
-    } catch (e) {}
+    }
   }
 
   // 동적 카테고리 설정에 기반한 게시판 라벨 매핑
@@ -1142,7 +1357,7 @@ function showCafeDetailSection(postIndex) {
         <div class="comment-header-title">
           <i class="fa-regular fa-comment-dots" style="color: #00f3ff;"></i> 댓글 <span id="detail-comment-count" class="comment-count-num">${post.commentCount || 0}</span>
         </div>
-        <button type="button" class="btn-refresh-comments" onclick="window.loadPostComments('${post.id || ''}', ${postIndex})" title="댓글 새로고침">
+        <button type="button" class="btn-refresh-comments" onclick="window.loadPostComments('${escapeHtml(post.id || "")}', ${postIndex})" title="댓글 새로고침">
           <i class="fa-solid fa-rotate-right"></i> 새로고침
         </button>
       </div>
@@ -1468,7 +1683,8 @@ function renderCommentForm(postId, postIndex) {
   const sidebarRoleBadgeEl = document.getElementById("sidebar-user-badge");
   const currentUserName = sidebarNameEl ? sidebarNameEl.textContent.trim() : "";
   const currentUserBadge = sidebarRoleBadgeEl ? sidebarRoleBadgeEl.textContent.trim() : "";
-  const isLoggedIn = Boolean(auth.currentUser || window.isLoggedIn || currentUserName);
+  // 실제 로그인 인증 상태로만 판별 ("방문자님" 텍스트로 인해 비로그인에 폼이 열리던 버그 수정)
+  const isLoggedIn = Boolean(auth.currentUser || window.isLoggedIn);
 
   if (!isLoggedIn) {
     formBox.innerHTML = `
@@ -1514,11 +1730,12 @@ function renderCommentForm(postId, postIndex) {
  * 댓글 및 대댓글 Firestore 저장 및 상태 갱신]
  */
 async function submitPostComment(postId, postIndex, parentId = null) {
+  if (isSubmittingComment) return;
   const sidebarNameEl = document.getElementById("sidebar-user-name");
   const sidebarRoleBadgeEl = document.getElementById("sidebar-user-badge");
   const currentUserName = sidebarNameEl ? sidebarNameEl.textContent.trim() : "";
   const currentUserBadge = sidebarRoleBadgeEl ? sidebarRoleBadgeEl.textContent.trim() : "";
-  const isLoggedIn = Boolean(auth.currentUser || window.isLoggedIn || currentUserName);
+  const isLoggedIn = Boolean(auth.currentUser || window.isLoggedIn);
 
   if (!isLoggedIn) {
     if (typeof window.showAuthModal === "function") {
@@ -1581,36 +1798,35 @@ async function submitPostComment(postId, postIndex, parentId = null) {
   };
 
   const post = window.combinedPosts ? window.combinedPosts[postIndex] : null;
+  isSubmittingComment = true;
 
-  if (postId && !postId.startsWith("local-")) {
-    try {
+  try {
+    if (postId && !postId.startsWith("local-")) {
       const commentsRef = collection(db, "community_posts", postId, "comments");
       await addDoc(commentsRef, {
         ...commentData,
         createdAt: serverTimestamp()
       });
 
-      // 게시글 총 댓글 수 카운트 원자적(atomic) 실시간 1 증가 업데이트 (전체 문서 전수 다운로드 제거로 0ms 및 읽기 비용 0회 실현)
       await updateDoc(doc(db, "community_posts", postId), {
         commentCount: increment(1)
       }).catch(() => {});
 
       if (post) post.commentCount = (post.commentCount || 0) + 1;
-    } catch (err) {
-      console.error("댓글 저장 실패:", err);
-      alert("댓글 저장 중 오류가 발생했습니다: " + err.message);
-      return;
-    }
-  } else {
-    if (post) {
+    } else if (post) {
       post.comments = post.comments || [];
       post.comments.push({ id: "local-comment-" + Date.now(), ...commentData });
       post.commentCount = post.comments.length;
     }
-  }
 
-  if (inputEl) inputEl.value = "";
-  await loadPostComments(postId, postIndex);
+    if (inputEl) inputEl.value = "";
+    await loadPostComments(postId, postIndex);
+  } catch (err) {
+    console.error("댓글 저장 실패:", err);
+    alert("댓글 저장 중 오류가 발생했습니다: " + err.message);
+  } finally {
+    isSubmittingComment = false;
+  }
 }
 
 window.submitPostComment = submitPostComment;
@@ -1625,14 +1841,23 @@ async function deletePostComment(postId, postIndex, commentId) {
 
   if (postId && !postId.startsWith("local-")) {
     try {
-      await deleteDoc(doc(db, "community_posts", postId, "comments", commentId));
-      
-      // 게시글 총 댓글 수 카운트 원자적(atomic) 실시간 1 감소 업데이트 (전체 문서 전수 다운로드 제거로 0ms 및 읽기 비용 0회 실현)
-      await updateDoc(doc(db, "community_posts", postId), {
-        commentCount: increment(-1)
-      }).catch(() => {});
+      // 대댓글이 달린 부모 댓글 삭제 시 대댓글 고아화를 막기 위해 소프트 삭제 처리
+      const hasReplies =
+        Array.isArray(window.currentLoadedComments) &&
+        window.currentLoadedComments.some((c) => c.parentId === commentId);
 
-      if (post && post.commentCount > 0) post.commentCount = post.commentCount - 1;
+      if (hasReplies) {
+        await updateDoc(doc(db, "community_posts", postId, "comments", commentId), {
+          content: "삭제된 댓글입니다.",
+          isDeleted: true
+        });
+      } else {
+        await deleteDoc(doc(db, "community_posts", postId, "comments", commentId));
+        await updateDoc(doc(db, "community_posts", postId), {
+          commentCount: increment(-1)
+        }).catch(() => {});
+        if (post && post.commentCount > 0) post.commentCount = post.commentCount - 1;
+      }
     } catch (err) {
       console.error("댓글 삭제 실패:", err);
       alert("댓글 삭제 중 오류가 발생했습니다: " + err.message);
@@ -1765,14 +1990,15 @@ function showCafeWriteSection() {
   if (postCategoryManageSection) postCategoryManageSection.style.display = "none";
   if (postWriteSection) postWriteSection.style.display = "block";
 
-  // 사용자가 작성 가능한 카테고리만 셀렉트 옵션으로 재구성 및 기본값 동기화
+  // 사용자가 작성 가능한 카테고리만 셀렉트 옵션으로 재구성 (수정 모드에서는 기존 게시글 카테고리 유지)
   renderWriteBoardSelect();
   const writeBoardSelect = document.getElementById("write-board-select");
   if (writeBoardSelect) {
-    if (currentBoard && currentBoard !== "all") {
-      const exists = Array.from(writeBoardSelect.options).some(opt => opt.value === currentBoard);
+    const targetBoardVal = window.editingPostBoard || (currentBoard && currentBoard !== "all" ? currentBoard : "");
+    if (targetBoardVal) {
+      const exists = Array.from(writeBoardSelect.options).some((opt) => opt.value === targetBoardVal);
       if (exists) {
-        writeBoardSelect.value = currentBoard;
+        writeBoardSelect.value = targetBoardVal;
       } else if (writeBoardSelect.options.length > 0) {
         writeBoardSelect.selectedIndex = 0;
       }
@@ -1862,6 +2088,7 @@ window.editPost = function(postIndex) {
   if (!post) return;
 
   window.editingPostId = post.id;
+  window.editingPostBoard = post.board || "notice";
 
   const boardSelect = document.getElementById("write-board-select");
   const prefixSelect = document.getElementById("write-prefix-select");
@@ -1943,8 +2170,14 @@ window.deletePost = async function(postIndex) {
 
   if (post.id && !post.id.startsWith("local-")) {
     try {
+      // 분리 저장된 본문 서브컬렉션과 루트 문서를 함께 삭제 (실패 시 예외 무시하지 않고 안내)
+      await deleteDoc(doc(db, "community_posts", post.id, "detail", "body")).catch(() => {});
       await deleteDoc(doc(db, "community_posts", post.id));
-    } catch (e) {}
+    } catch (e) {
+      console.error("게시글 삭제 실패:", e);
+      alert("게시글 삭제 권한이 없거나 네트워크 오류가 발생했습니다.\n(" + (e.message || e) + ")");
+      return;
+    }
   }
 
   alert("게시글이 성공적으로 삭제되었습니다.");
@@ -1953,29 +2186,33 @@ window.deletePost = async function(postIndex) {
 };
 
 async function submitNewPost() {
+  if (isSubmittingPost) return false;
   const currentUser = auth.currentUser;
+  if (!currentUser) {
+    alert("게시글을 작성하려면 먼저 로그인해 주세요.");
+    return false;
+  }
   const sidebarName = document.getElementById("sidebar-user-name")?.textContent;
-  const authorName = currentUser?.displayName || (sidebarName && sidebarName !== "회원님" ? sidebarName : "가입회원");
+  const authorName = currentUser.displayName || (sidebarName && sidebarName !== "회원님" && sidebarName !== "방문자님" ? sidebarName : "가입회원");
 
   const boardEl = document.getElementById("write-board-select");
-  const prefixEl = document.getElementById("write-prefix-select");
   const titleEl = document.getElementById("write-title-input");
   const contentEl = document.getElementById("write-content-input");
   const editorEl = document.getElementById("write-content-editor");
   const tagsEl = document.getElementById("write-tags-input");
 
   const board = boardEl ? boardEl.value : "notice";
-  let prefix = prefixEl ? prefixEl.value : "일반";
+  let prefix = "일반";
   const title = titleEl ? titleEl.value.trim() : "";
   const content = editorEl && editorEl.innerText ? editorEl.innerText.trim() : (contentEl ? contentEl.value.trim() : "");
-  // DB 저장 시에는 에디터 전용 삭제(X) 버튼을 제외한 순수 본문 HTML만 저장해 상세보기 노출을 차단
   const contentHtml = editorEl ? getCleanEditorContentHtml(editorEl) : content.replace(/\n/g, "<br>");
   const tags = tagsEl ? tagsEl.value.trim() : "";
 
-  // 관리자 공지 체크박스 체크 여부 또는 공지사항 카테고리 여부에 따라 공지 플래그 판별
   const noticeCheckEl = document.getElementById("write-notice-check");
-  const isNotice = (noticeCheckEl && noticeCheckEl.checked) || board === "notice" || prefix === "공지" || prefix === "필독";
-  if (isNotice && (!prefix || prefix === "일반")) {
+  const userRole = (window.currentUserRole || "").toLowerCase();
+  const canSetNotice = ADMIN_ROLE_KEYS.includes(userRole);
+  const isNotice = canSetNotice && ((noticeCheckEl && noticeCheckEl.checked) || board === "notice");
+  if (isNotice) {
     prefix = "공지";
   }
 
@@ -1984,12 +2221,10 @@ async function submitNewPost() {
     return false;
   }
 
-  // 글 등록 최종 권한 가드 - 선택된 카테고리에 대한 글쓰기 권한 검증
-  const userRole = (window.currentUserRole || "").toLowerCase();
   if (userRole !== "super_admin") {
-    const targetCat = currentCategories.find(c => c.id === board);
+    const targetCat = currentCategories.find((c) => c.id === board);
     if (targetCat) {
-      const allowed = Array.isArray(targetCat.writeRoles) ? targetCat.writeRoles : availableRoles.map(r => r.key);
+      const allowed = Array.isArray(targetCat.writeRoles) ? targetCat.writeRoles : availableRoles.map((r) => r.key);
       if (!allowed.includes(userRole)) {
         alert(`[${targetCat.name}] 카테고리는 회원님의 등급에 글쓰기 권한이 없습니다.`);
         return false;
@@ -2000,42 +2235,78 @@ async function submitNewPost() {
   const now = new Date();
   const dateStr = now.getFullYear() + "." + String(now.getMonth() + 1).padStart(2, "0") + "." + String(now.getDate()).padStart(2, "0") + ".";
 
-  const photos = [...(window.attachedPhotos || [])];
+  // 본문(contentHtml)에 이미 삽입된 사진의 중복 Base64 저장 제거
+  const photos = (window.attachedPhotos || []).map((p) => ({
+    name: p.name || "",
+    dataUrl: contentHtml.includes(p.dataUrl || "__none__") ? "" : p.dataUrl || ""
+  }));
   const files = [...(window.attachedFiles || [])];
 
-  const authorUid = currentUser ? currentUser.uid : (window.currentUserUid || "");
+  const authorUid = currentUser.uid;
   const authorRole = (window.currentUserRole || "user").toLowerCase();
   const isSecret = board === "resume";
 
-  // 작성자 UID의 최신 등급을 로컬 캐시에도 즉시 반영
   if (authorUid) {
     authorProfileRoleCache.set(authorUid, authorRole);
   }
 
-  // Cloud Firestore 단일 문서 1MB (1,048,576 bytes) 초과 차단 안전 가드
-  const testPayload = { board, prefix, title, content, contentHtml, isSecret, tags, photos, files };
-  const approxSizeBytes = new Blob([JSON.stringify(testPayload)]).size;
-  if (approxSizeBytes > 920000) {
-    // 920KB를 초과할 경우 본문(contentHtml)에 이미 이미지가 있으므로 photos 배열의 dataUrl 중복을 비워 용량을 50% 절감
-    photos.forEach(p => { p.dataUrl = ""; });
+  // 대용량 본문 및 첨부파일 크기 사전 검사 (Firestore 단일 문서 1MB 제한 방어)
+  const detailPayload = { content, contentHtml, tags, photos, files, updatedAt: serverTimestamp() };
+  const approxSizeBytes = new Blob([JSON.stringify(detailPayload)]).size;
+  if (approxSizeBytes > 950000) {
+    alert("본문 이미지 및 첨부파일 총 용량이 허용 한도(약 950KB)를 초과했습니다. 첨부파일이나 사진 수를 줄여 주세요.");
+    return false;
   }
 
+  // 루트 목록 문서는 경량 메타데이터만 저장하여 목록 조회 시 대역폭을 획기적으로 절감
+  const summaryContent = content.slice(0, 300);
+  const photoCount = (window.attachedPhotos || []).length;
+  const fileCount = files.length;
+
+  isSubmittingPost = true;
   try {
     if (window.editingPostId && !window.editingPostId.startsWith("local-")) {
-      await updateDoc(doc(db, "community_posts", window.editingPostId), {
-        board, prefix, title, content, contentHtml, isSecret, tags, photos, files,
-        authorRole,
-        isNotice: Boolean(isNotice)
-      });
+      const targetPostId = window.editingPostId;
+      // 관리자가 타인 글을 수정할 때 원작성자의 authorRole을 덮어쓰지 않도록 제외
+      await Promise.all([
+        updateDoc(doc(db, "community_posts", targetPostId), {
+          board,
+          prefix,
+          title,
+          content: summaryContent,
+          isSecret,
+          tags,
+          photoCount,
+          fileCount,
+          hasDetailSubdoc: true,
+          isNotice: Boolean(isNotice)
+        }),
+        setDoc(doc(db, "community_posts", targetPostId, "detail", "body"), detailPayload)
+      ]);
       window.editingPostId = null;
+      window.editingPostBoard = null;
       alert("게시글이 성공적으로 수정되었습니다.");
     } else {
-      await addDoc(collection(db, "community_posts"), {
-        board, prefix, title, content, contentHtml, isSecret, authorUid, tags,
-        authorName, authorRole, commentCount: 0, views: 1, dateStr,
-        createdAt: serverTimestamp(), photos, files,
+      const createdRef = await addDoc(collection(db, "community_posts"), {
+        board,
+        prefix,
+        title,
+        content: summaryContent,
+        isSecret,
+        authorUid,
+        tags,
+        authorName,
+        authorRole,
+        commentCount: 0,
+        views: 1,
+        dateStr,
+        photoCount,
+        fileCount,
+        hasDetailSubdoc: true,
+        createdAt: serverTimestamp(),
         isNotice: Boolean(isNotice)
       });
+      await setDoc(doc(db, "community_posts", createdRef.id, "detail", "body"), detailPayload);
       alert("게시글이 성공적으로 등록되었습니다!");
     }
 
@@ -2053,6 +2324,8 @@ async function submitNewPost() {
   } catch (err) {
     console.error("게시글 저장 중 예외 발생:", err);
     alert("저장 중 오류가 발생했습니다: " + err.message);
+  } finally {
+    isSubmittingPost = false;
   }
   return false;
 }
@@ -2129,7 +2402,17 @@ function initEventHandlers() {
         e.stopPropagation();
         const wrap = removeBtn.closest(".editor-inline-image-wrap") || removeBtn.closest(".editor-inline-image-box");
         if (wrap) {
+          // 본문 인라인 이미지 삭제 시 상단 첨부 미리보기 배열에서도 함께 동기화 삭제
+          const imgEl = wrap.querySelector("img");
+          const imgSrc = imgEl ? imgEl.getAttribute("src") : "";
           wrap.remove();
+          if (imgSrc && Array.isArray(window.attachedPhotos)) {
+            const idx = window.attachedPhotos.findIndex((p) => p && p.dataUrl === imgSrc);
+            if (idx !== -1) {
+              window.attachedPhotos.splice(idx, 1);
+              renderPhotoPreviews();
+            }
+          }
         }
       });
     }
@@ -2150,7 +2433,12 @@ function initEventHandlers() {
     // HTML 인라인 onchange와 중복 실행되지 않도록 단일 handleFileSelect 핸들러로 통합 바인딩
     window.handleFileSelect = (e) => {
       const files = e && e.target && e.target.files ? Array.from(e.target.files) : [];
-      files.forEach(file => {
+      const MAX_FILE_BYTES = 700 * 1024; // Firestore 1MB 문서 제한 방어를 위해 700KB 제한
+      files.forEach((file) => {
+        if (file.size > MAX_FILE_BYTES) {
+          alert(`'${file.name}' 파일이 700KB를 초과합니다. 700KB 이하의 파일만 첨부할 수 있습니다.`);
+          return;
+        }
         const reader = new FileReader();
         reader.onload = (evt) => {
           const sizeKb = (file.size / 1024).toFixed(1) + " KB";
@@ -2249,8 +2537,19 @@ window.renderPhotoPreviews = renderPhotoPreviews;
 window.renderFilePreviews = renderFilePreviews;
 
 window.removeAttachedPhoto = function(idx) {
-  window.attachedPhotos.splice(idx, 1);
+  const removed = window.attachedPhotos.splice(idx, 1)[0];
   renderPhotoPreviews();
+  // 미리보기에서 삭제 시 본문 에디터의 동일 이미지도 함께 제거하여 양방향 동기화
+  const editorEl = document.getElementById("write-content-editor");
+  if (removed && removed.dataUrl && editorEl) {
+    editorEl.querySelectorAll("img").forEach((img) => {
+      if (img.getAttribute("src") === removed.dataUrl) {
+        const wrap = img.closest(".editor-inline-image-wrap") || img.closest(".editor-inline-image-box");
+        if (wrap) wrap.remove();
+        else img.remove();
+      }
+    });
+  }
 };
 
 window.removeAttachedFile = function(idx) {
@@ -2351,8 +2650,10 @@ window.updateWriteButtonVisibility = updateWriteButtonVisibility;
  * Firestore에서 카테고리 설정 로드 함수
  */
 async function loadCommunityCategories() {
-  // 최신 등록 등급 목록 먼저 백그라운드 로드 보장
-  await loadAvailableRoles();
+  // 비로그인 시 불필요한 roles 조회(permission-denied 경고) 생략
+  if (auth.currentUser) {
+    await loadAvailableRoles();
+  }
 
   try {
     const catDocRef = doc(db, "settings", "community_categories");
@@ -2654,7 +2955,7 @@ function renderCategoryEditorList() {
       li.innerHTML = `
         <div class="cat-item-left">
           <i class="fa-solid fa-grip-vertical cat-drag-handle" title="드래그하여 순서 이동"></i>
-          <span class="cat-item-icon">${cat.icon || '📁'}</span>
+          <span class="cat-item-icon">${escapeHtml(cat.icon || "📁")}</span>
           <span class="cat-item-name">${escapeHtml(cat.name)}</span>
           ${permBadge}
           ${writePermBadge}

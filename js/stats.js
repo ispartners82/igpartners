@@ -1,6 +1,6 @@
-import { auth, db } from "/js/firebase-db.js?v=261204_1";
-import { escapeHtml, formatInterpretationBadge } from "/js/common-utils.js?v=261204_1";
-import { LANG_LIST, LANG_SHORT_LABELS, LANG_PLAIN_NAMES } from "/js/lang-config.js?v=261204_1";
+import { auth, db } from "/js/firebase-db.js?v=261209_2";
+import { escapeHtml, formatInterpretationBadge, sanitizeExcelCell, renderPaginationControls } from "/js/common-utils.js?v=261209_2";
+import { LANG_LIST, LANG_SHORT_LABELS, LANG_PLAIN_NAMES } from "/js/lang-config.js?v=261209_2";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, query, orderBy, limit, onSnapshot, doc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
@@ -47,10 +47,19 @@ function initPage() {
   const statsResultList = document.getElementById("stats-result-list");
 
   // 2. 글로벌 상태 변수
-  let allReservations = []; // 전체 실시간 예약 내역
-  let currentFilteredReservations = []; // 필터링 완료된 목록 (엑셀 추출용)
+  let allReservations = [];
+  let currentFilteredReservations = [];
   let unsubscribe = null;
-  let currentUser = null;
+  let currentStatsPage = 1;
+  const STATS_ITEMS_PER_PAGE = 50;
+
+  // 페이지 이탈 시 실시간 리스너 정리로 메모리 누수 및 중복 과금 방지
+  window.addEventListener("beforeunload", () => {
+    if (typeof unsubscribe === "function") {
+      unsubscribe();
+      unsubscribe = null;
+    }
+  }, { once: true });
 
   // 병원 필터링을 위한 현재 운영 병원, 레거시 병원 및 별칭(한글명/영문명/다국어명) 매핑 상태 관리
   let activeClinicsDocs = [];
@@ -256,7 +265,6 @@ function initPage() {
       return;
     }
     
-    currentUser = user;
     try {
       // 역할 확인
       const userDocRef = doc(db, "users", user.uid);
@@ -298,42 +306,32 @@ function initPage() {
   });
 
   // =========================================================================
-  // 4. 데이터 실시간 수신 및 캐싱
+  // 4. 데이터 실시간 수신 (개인정보 보호를 위해 localStorage 평문 PII 저장 제거)
   // =========================================================================
   function startRealtimeSubscription() {
-    if (unsubscribe) unsubscribe();
+    if (typeof unsubscribe === "function") {
+      unsubscribe();
+      unsubscribe = null;
+    }
 
-    // 병원 필터 드롭다운 옵션 로드
     loadClinicsFilter();
 
-    // 전체 예약 내역을 빠짐없이 조회하여 정확한 통계 및 과거 예약 병원 목록을 산출합니다.
-    const q = query(collection(db, "reservations"), orderBy("createdAt", "desc"));
-    
-    // 통역요청 컬럼 추가에 따른 colspan을 16으로 수정
+    // 과도한 풀스캔 및 무료 한도 소모를 막기 위해 최신 1,000건 상한 적용
+    const q = query(collection(db, "reservations"), orderBy("createdAt", "desc"), limit(1000));
     statsResultList.innerHTML = `<tr><td colspan="16" class="table-loading">실시간 데이터를 동기화하는 중입니다...</td></tr>`;
-
-    // 로컬스토리지 백업 데이터 선 로딩
-    try {
-      const localData = localStorage.getItem("local_reservations");
-      if (localData) {
-        allReservations = JSON.parse(localData);
-        buildClinicFilterOptions();
-        // 초기 로드 시 전체 내역으로 렌더링
-        applyFiltersAndRender(allReservations);
-      }
-    } catch (e) {
-      console.warn("Local cache read failed:", e);
-    }
 
     unsubscribe = onSnapshot(q, (snapshot) => {
       const serverItems = [];
-      snapshot.forEach(docSnap => {
-        let dateStr = new Date().toISOString();
+      snapshot.forEach((docSnap) => {
+        let dateStr = "";
         const data = docSnap.data();
         if (data.createdAt) {
-          dateStr = typeof data.createdAt.toDate === "function"
-            ? data.createdAt.toDate().toISOString()
-            : new Date(data.createdAt).toISOString();
+          if (typeof data.createdAt.toDate === "function") {
+            dateStr = data.createdAt.toDate().toISOString();
+          } else {
+            const parsed = new Date(data.createdAt);
+            if (!isNaN(parsed.getTime())) dateStr = parsed.toISOString();
+          }
         }
         serverItems.push({
           id: docSnap.id,
@@ -343,21 +341,12 @@ function initPage() {
       });
 
       allReservations = serverItems;
-      // 로컬 스토리지에 캐시 동기화
-      try {
-        localStorage.setItem("local_reservations", JSON.stringify(serverItems));
-      } catch (e) {}
-
-      // 예약 데이터 내 과거 병원까지 포함하여 병원 드롭다운 옵션 갱신
+      currentStatsPage = 1;
       buildClinicFilterOptions();
-
-      // 기본 상태로 필터 적용 및 렌더링
       applyFiltersAndRender(allReservations);
     }, (error) => {
       console.error("Firestore loading error:", error);
-      // 오프라인/에러 시 기존 로컬 캐시로 계속 진행
-      buildClinicFilterOptions();
-      applyFiltersAndRender(allReservations);
+      statsResultList.innerHTML = `<tr><td colspan="16" class="table-empty">데이터를 불러오는 중 오류가 발생했습니다.</td></tr>`;
     });
   }
 
@@ -417,34 +406,32 @@ function initPage() {
         if (!item.inflow || !item.inflow.toLowerCase().includes(inflowVal)) return false;
       }
 
-      // C. 체류만료일 기간 필터 (YYYY-MM-DD 포맷 가정)
+      // C. 체류만료일 기간 필터 (로컬 시간대 기준 파싱으로 UTC 9시간 시차 경계일 누락 방지)
       if (expStartVal || expEndVal) {
         if (!item.visaExpiry) return false;
-        const itemDate = new Date(item.visaExpiry);
-        if (isNaN(itemDate.getTime())) return false;
-
-        if (expStartVal && itemDate < new Date(expStartVal)) return false;
-        if (expEndVal && itemDate > new Date(expEndVal)) return false;
+        const itemDateStr = String(item.visaExpiry).trim().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(itemDateStr)) return false;
+        if (expStartVal && itemDateStr < expStartVal) return false;
+        if (expEndVal && itemDateStr > expEndVal) return false;
       }
 
-      // D. 예약시간(접수일) 기간 필터
+      // D. 예약시간(접수일) 기간 필터 (로컬 KST 기준)
       if (regStartVal || regEndVal) {
         if (!item.createdAt) return false;
         const itemDate = new Date(item.createdAt);
         if (isNaN(itemDate.getTime())) return false;
 
         if (regStartVal && itemDate < new Date(regStartVal + "T00:00:00")) return false;
-        if (regEndVal && itemDate > new Date(regEndVal + "T23:59:59")) return false;
+        if (regEndVal && itemDate > new Date(regEndVal + "T23:59:59.999")) return false;
       }
 
-      // E. 희망진료일 기간 필터 (YYYY-MM-DD 포맷 가정)
+      // E. 희망진료일 기간 필터 (YYYY-MM-DD 로컬 문자열 비교로 시차 오차 제거)
       if (hopeStartVal || hopeEndVal) {
         if (!item.reservationDate) return false;
-        const itemDate = new Date(item.reservationDate);
-        if (isNaN(itemDate.getTime())) return false;
-
-        if (hopeStartVal && itemDate < new Date(hopeStartVal)) return false;
-        if (hopeEndVal && itemDate > new Date(hopeEndVal)) return false;
+        const hopeDateStr = String(item.reservationDate).trim().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(hopeDateStr)) return false;
+        if (hopeStartVal && hopeDateStr < hopeStartVal) return false;
+        if (hopeEndVal && hopeDateStr > hopeEndVal) return false;
       }
 
       return true;
@@ -468,37 +455,49 @@ function initPage() {
   // 7. 테이블 및 통계 화면 렌더링
   // =========================================================================
   function renderTable(items) {
-    // 엑셀 파일 다운로드 추출용으로 현재 필터링된 배열 데이터 동기화
     currentFilteredReservations = items;
-    statsResultList.innerHTML = "";
 
     let total = 0;
     let pending = 0;
     let confirmed = 0;
     let cancelled = 0;
 
-    if (items.length === 0) {
-      // 통역요청 컬럼 추가에 따른 colspan을 16으로 수정
-      statsResultList.innerHTML = `<tr><td colspan="16" class="table-empty">조회 조건에 만족하는 예약 내역이 없습니다.</td></tr>`;
-      updateStatsCounters(0, 0, 0, 0);
-      return;
-    }
-
-    items.forEach(data => {
+    items.forEach((data) => {
       total++;
       if (data.status === "confirmed") confirmed++;
       else if (data.status === "cancelled") cancelled++;
       else pending++;
+    });
 
+    updateStatsCounters(total, pending, confirmed, cancelled);
+
+    const paginationEl = document.getElementById("stats-pagination");
+    if (items.length === 0) {
+      statsResultList.innerHTML = `<tr><td colspan="16" class="table-empty">조회 조건에 만족하는 예약 내역이 없습니다.</td></tr>`;
+      if (paginationEl) paginationEl.innerHTML = "";
+      return;
+    }
+
+    const totalPages = Math.ceil(items.length / STATS_ITEMS_PER_PAGE) || 1;
+    if (currentStatsPage > totalPages) currentStatsPage = totalPages;
+    if (currentStatsPage < 1) currentStatsPage = 1;
+
+    const startIdx = (currentStatsPage - 1) * STATS_ITEMS_PER_PAGE;
+    const pageItems = items.slice(startIdx, startIdx + STATS_ITEMS_PER_PAGE);
+    const fragment = document.createDocumentFragment();
+
+    pageItems.forEach((data) => {
       const tr = document.createElement("tr");
       tr.className = `status-${escapeHtml(data.status || "pending")}`;
 
       let regDateStr = "-";
       if (data.createdAt) {
         const jsDate = new Date(data.createdAt);
-        regDateStr = isNaN(jsDate.getTime()) ? "-" : jsDate.toLocaleDateString("ko-KR", {
-          year: "numeric", month: "2-digit", day: "2-digit"
-        }) + " " + jsDate.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+        regDateStr = isNaN(jsDate.getTime())
+          ? "-"
+          : jsDate.toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit" }) +
+            " " +
+            jsDate.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
       }
 
       const displayLang = LANG_SHORT_LABELS[data.lang] || (data.lang ? `🌐 ${escapeHtml(data.lang)}` : "-");
@@ -520,8 +519,6 @@ function initPage() {
 
       const safeAddress = escapeHtml(data.address || "");
       const safeSymptoms = escapeHtml(data.symptoms || "");
-
-      // 통역요청 배지 HTML 생성 ('네' / '아니오' / '-')
       const interpBadgeHtml = formatInterpretationBadge(data.interpretationRequest);
 
       tr.innerHTML = `
@@ -539,15 +536,29 @@ function initPage() {
         <td class="col-res-date font-bold text-accent">${escapeHtml(data.reservationDate) || "-"}${data.reservationTime ? ` ${escapeHtml(data.reservationTime)}` : ""}</td>
         <td class="col-address" style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${safeAddress}">${safeAddress || "-"}</td>
         <td class="col-symptoms" style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${safeSymptoms}">${safeSymptoms || "-"}</td>
-        <!-- 예약통계 페이지 결과 리스트에 유입경로 데이터 바인딩하는 td 셀 추가 -->
         <td class="col-inflow font-bold text-accent">${escapeHtml(data.inflow) || "-"}</td>
         <td class="col-status"><span class="badge ${statusBadgeClass}">${statusBadgeText}</span></td>
       `;
 
-      statsResultList.appendChild(tr);
+      fragment.appendChild(tr);
     });
 
-    updateStatsCounters(total, pending, confirmed, cancelled);
+    statsResultList.innerHTML = "";
+    statsResultList.appendChild(fragment);
+
+    if (paginationEl) {
+      renderPaginationControls(paginationEl, {
+        totalItems: items.length,
+        itemsPerPage: STATS_ITEMS_PER_PAGE,
+        currentPage: currentStatsPage,
+        infoPrefix: "조회 결과",
+        unitLabel: "건",
+        onPageChange: (nextPage) => {
+          currentStatsPage = nextPage;
+          renderTable(currentFilteredReservations);
+        }
+      });
+    }
   }
 
   // =========================================================================
@@ -724,9 +735,8 @@ function initPage() {
       // 2) 눈금선(Gridlines) 보이게 설정
       worksheet.views = [{ showGridLines: true }];
 
-      // 3) 대형 타이틀 셀 병합 및 스타일링 (1행 ~ 2행 병합)
-      // 유입경로 컬럼이 추가되어 열 크기가 15로 확장됨에 따라 병합 범위 수정
-      worksheet.mergeCells("A1:O2");
+      // 3) 대형 타이틀 셀 병합 및 스타일링 (총 16개 컬럼 A~P열 정확 일치)
+      worksheet.mergeCells("A1:P2");
       const titleCell = worksheet.getCell("A1");
       titleCell.value = "IGPartners 예약 상세 통계 리스트";
       titleCell.font = {
@@ -757,8 +767,8 @@ function initPage() {
       dateCell.font = { name: "Malgun Gothic", size: 10, bold: true, color: { argb: "FF475569" } };
       dateCell.alignment = { vertical: "middle", horizontal: "left" };
 
-      // 유입경로 컬럼 추가로 15열(O열)까지 병합 범위 확장
-      worksheet.mergeCells("F4:O4");
+      // 총 16열(P열)까지 병합 범위 확장
+      worksheet.mergeCells("F4:P4");
       const summaryCell = worksheet.getCell("F4");
       summaryCell.value = `상태 통계 요약:  총 ${total}건  [ 예약 확정: ${confirmed}건 | 예약 취소: ${cancelled}건 | 대기중: ${pending}건 ]`;
       summaryCell.font = { name: "Malgun Gothic", size: 10, bold: true, color: { argb: "FF1E293B" } };
@@ -767,8 +777,8 @@ function initPage() {
       // 요약 줄 스타일링 테두리 및 옅은 배경
       const summaryRow = worksheet.getRow(4);
       summaryRow.height = 24;
-      // 컬럼 개수 증가에 따라 테두리 스타일 지정 루프 범위를 15로 확장
-      for (let c = 1; c <= 15; c++) {
+      // 컬럼 16개(A~P열) 전체에 배경 및 테두리 적용
+      for (let c = 1; c <= 16; c++) {
         const cell = summaryRow.getCell(c);
         cell.fill = {
           type: "pattern",
@@ -863,10 +873,10 @@ function initPage() {
           statusText
         ];
 
-        // 각 셀에 값 입력 및 디테일한 개별 디자인 스타일 입히기
+        // 각 셀에 수식 인젝션 방어(sanitizeExcelCell) 적용 후 값 입력
         rowValues.forEach((val, cIdx) => {
           const cell = row.getCell(cIdx + 1);
-          cell.value = val;
+          cell.value = sanitizeExcelCell(val);
           cell.font = { name: "Malgun Gothic", size: 10, color: { argb: "FF334155" } };
           
           // 공통 테두리 스타일 적용
@@ -928,7 +938,11 @@ function initPage() {
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       
-      const todayStr = now.toISOString().slice(0, 10).replace(/-/g, "");
+      // 한국(로컬) 시간 기준 YYYYMMDD 파일명 생성 (UTC 시차로 인한 전날 날짜 오류 방지)
+      const todayStr =
+        String(now.getFullYear()) +
+        String(now.getMonth() + 1).padStart(2, "0") +
+        String(now.getDate()).padStart(2, "0");
       saveAs(blob, `IGPartners_예약분석_${todayStr}.xlsx`);
 
       // 9) 완료 시 미리보기 모달 닫기

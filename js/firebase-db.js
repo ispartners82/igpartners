@@ -1,8 +1,7 @@
-// Firebase App 및 Firestore, Auth SDK CDN import
+// Firebase App, Firestore 및 Auth SDK CDN 임포트 (미사용 Analytics SDK 로딩 제거로 초기 로딩 경량화)
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-analytics.js";
 
 // Firebase 프로젝트 환경설정 객체
 const firebaseConfig = {
@@ -20,12 +19,4 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 const db = getFirestore(app);
 const auth = getAuth(app);
 
-let analytics;
-try {
-  analytics = getAnalytics(app);
-} catch (error) {
-  console.warn("Firebase Analytics failed to initialize:", error);
-}
-
-export { app, db, auth, analytics };
-// Build cache bust: 2026-07-06T14:11:00
+export { app, db, auth };

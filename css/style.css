@@ -8856,4 +8856,56 @@ body.home-page {
   color: #ef4444;
   font-weight: 600;
 }
+
+/* 커뮤니티 게시판 최초 로딩 스켈레톤 UI (다크 테마 쉬머 애니메이션) */
+.cafe-skeleton-row td {
+  padding-top: 0.95rem !important;
+  padding-bottom: 0.95rem !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.cafe-skeleton-bar {
+  display: inline-block;
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 25%,
+    rgba(0, 243, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.05) 75%
+  );
+  background-size: 200% 100%;
+  animation: cafeSkeletonShimmer 1.35s ease-in-out infinite;
+  vertical-align: middle;
+}
+
+.cafe-skeleton-bar.skeleton-no {
+  width: 28px;
+}
+
+.cafe-skeleton-bar.skeleton-title {
+  width: 72%;
+  max-width: 420px;
+}
+
+.cafe-skeleton-bar.skeleton-author {
+  width: 64px;
+}
+
+.cafe-skeleton-bar.skeleton-date {
+  width: 76px;
+}
+
+.cafe-skeleton-bar.skeleton-views {
+  width: 32px;
+}
+
+@keyframes cafeSkeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
 

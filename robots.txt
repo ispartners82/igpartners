@@ -1,6 +1,12 @@
-# 모든 검색 엔진 크롤러(Googlebot, Yeti, Bingbot 등)의 사이트 수집 허용 설정
+# 모든 검색 엔진 크롤러(Googlebot, Yeti, Bingbot 등)의 공개 페이지 수집 허용 설정
 User-agent: *
 Allow: /
+
+# 관리자 대시보드, 통계, 개인 예약 조회 및 입력 폼 등 비공개/내부 페이지 색인 차단
+Disallow: /admin.html
+Disallow: /stats.html
+Disallow: /my-reservations.html
+Disallow: /booking-form.html
 
 # 구글 서치 콘솔 및 검색 로봇이 참조할 공식 XML 사이트맵 주소
 Sitemap: https://igpartners.co.kr/sitemap.xml

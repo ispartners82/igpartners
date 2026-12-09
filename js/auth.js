@@ -1,9 +1,9 @@
-import { auth, db } from "./firebase-db.js?v=261204_1";
+import { auth, db } from "./firebase-db.js?v=261209_2";
 import {
   buildCountryLangSelectOptionsHtml,
   buildRolePermissions
-} from "./lang-config.js?v=261204_1";
-import { escapeHtml } from "./common-utils.js?v=261204_1";
+} from "./lang-config.js?v=261209_2";
+import { escapeHtml, sha256Hex } from "./common-utils.js?v=261209_2";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -15,9 +15,10 @@ import {
   updatePassword,
   reauthenticateWithCredential,
   EmailAuthProvider,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  deleteUser
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, limit } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 /**
  * IGPartners 회원가입 & 로그인 모듈
@@ -113,7 +114,7 @@ function initAuthModule() {
               <!-- 메일 미수신 또는 오기입 시 공식 카카오톡 1:1 문의 안내 및 버튼 -->
               <div class="auth-kakao-help-box">
                 <p class="auth-kakao-help-text">가입시 정확한 메일을 입력하지 않았거나 재설정 메일 발송이 되지 않으면 카카오톡으로 문의주세요</p>
-                <a href="http://pf.kakao.com/_YxoxjfX/chat" target="_blank" rel="noopener noreferrer" class="auth-kakao-btn">
+                <a href="https://pf.kakao.com/_YxoxjfX/chat" target="_blank" rel="noopener noreferrer" class="auth-kakao-btn">
                   <svg class="kakao-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                     <path fill-rule="evenodd" clip-rule="evenodd" d="M12 3C6.47715 3 2 6.47715 2 10.7647C2 13.468 3.75475 15.8361 6.42551 17.2023C6.23075 17.8967 5.53982 20.3705 5.48512 20.6698C5.41438 21.0568 5.72753 21.0505 5.92209 20.9225C6.18241 20.7513 10.0249 18.1723 11.2721 17.3292C11.5126 17.3501 11.7547 17.3614 12 17.3614C17.5228 17.3614 22 13.8842 22 9.59666C22 5.30911 17.5228 3 12 3Z" fill="#191919" />
                   </svg>
@@ -535,7 +536,9 @@ function initAuthModule() {
     if (modal) {
       modal.style.display = "none";
       document.body.classList.remove("modal-open");
-      // 모달 닫기 시 잔여 비밀번호 및 찾기 입력값 소거
+      // 모달 닫기 시 로그인 폼 및 가입/찾기 잔여 비밀번호와 입력값 완전 소거
+      const loginForm = document.getElementById("form-auth-login");
+      if (loginForm) loginForm.reset();
       if (typeof window.resetSignupForm === "function") {
         window.resetSignupForm();
       }
@@ -545,7 +548,6 @@ function initAuthModule() {
     }
   }
   window.hideAuthModal = hideAuthModal;
-  window.hideLoginModal = hideAuthModal; // 하위 호환성 유지
 
   // =========================================================================
   // 1-2. 개인정보 수정 및 비밀번호 변경 (마이페이지) 모달 UI 동적 생성 및 관리
@@ -750,10 +752,14 @@ function initAuthModule() {
     if (selectLang.value === "ko") {
       if (visaTypeInput && !visaTypeInput.value) visaTypeInput.value = "내국인";
       if (visaExpiryGroup) visaExpiryGroup.style.display = "none";
-      if (visaExpiryInput) visaExpiryInput.required = false;
+      if (visaExpiryInput) {
+        visaExpiryInput.required = false;
+        visaExpiryInput.value = "";
+      }
     } else {
       if (visaTypeInput && visaTypeInput.value === "내국인") visaTypeInput.value = "";
       if (visaExpiryGroup) visaExpiryGroup.style.display = "flex";
+      if (visaExpiryInput) visaExpiryInput.required = true;
     }
   }
 
@@ -890,12 +896,7 @@ function initAuthModule() {
         btnSubmit.textContent = "저장 중...";
       }
 
-      // 1. Firebase Auth 프로필 displayName 업데이트
-      if (user.displayName !== name) {
-        await updateProfile(user, { displayName: name });
-      }
-
-      // 2. Firestore users 문서 업데이트
+      // 1~2. Firebase Auth displayName과 Firestore users 문서 업데이트를 병렬 처리하여 응답 속도 개선
       const updateData = {
         name: name,
         phone: phone,
@@ -907,7 +908,20 @@ function initAuthModule() {
       };
 
       const userDocRef = doc(db, "users", user.uid);
-      await setDoc(userDocRef, updateData, { merge: true });
+      const parallelTasks = [setDoc(userDocRef, updateData, { merge: true })];
+      if (user.displayName !== name) {
+        parallelTasks.push(updateProfile(user, { displayName: name }));
+      }
+      await Promise.all(parallelTasks);
+
+      // 공개 매핑(usernames, account_recovery) 해시 동기화 (백그라운드 안전 처리)
+      const currentLoginId = (document.getElementById("profile-login-id")?.value || "").trim();
+      syncUserPublicMappings(user.uid, {
+        loginId: currentLoginId,
+        email: user.email || "",
+        name: name,
+        phone: phone
+      }).catch(() => {});
 
       // 3. 세션 캐시 및 상단 UI 즉시 갱신
       const userCache = {
@@ -1031,23 +1045,23 @@ function initAuthModule() {
 
       let targetEmail = accountInput;
 
-      // 만약 입력값에 '@'가 없다면 (아이디 입력 시) Firestore에서 해당 loginId의 이메일을 검색
+      // 아이디 입력 시 users 전체 컬렉션 대신 비공개 PII가 없는 usernames/{loginId} 단건 조회
       if (!accountInput.includes("@")) {
-        const usersRef = collection(db, "users");
-        // 단일 계정 조회 쿼리 최적화: 불필요한 전체 스캔 방지 및 즉각 응답을 위한 limit(1) 적용
-        const q = query(usersRef, where("loginId", "==", accountInput), limit(1));
-        const querySnap = await getDocs(q);
+        const normalizedId = accountInput.toLowerCase();
+        let mappingSnap = await getDoc(doc(db, "usernames", normalizedId));
+        // 대소문자 구분 저장된 기존 매핑 폴백 확인
+        if (!mappingSnap.exists() && normalizedId !== accountInput) {
+          mappingSnap = await getDoc(doc(db, "usernames", accountInput));
+        }
 
-        if (querySnap.empty) {
+        if (!mappingSnap.exists() || !mappingSnap.data().email) {
           throw new Error("auth/user-not-found");
         }
-        const userDocData = querySnap.docs[0].data();
-        targetEmail = userDocData.email;
+        targetEmail = mappingSnap.data().email;
       }
 
       // Firebase Auth 로그인 실행
-      const userCredential = await signInWithEmailAndPassword(auth, targetEmail, passwordInput);
-      console.log("ID/PW 로그인 성공:", userCredential.user.uid);
+      await signInWithEmailAndPassword(auth, targetEmail, passwordInput);
 
       hideAuthModal();
       alert("로그인되었습니다.");
@@ -1055,7 +1069,7 @@ function initAuthModule() {
       console.error("로그인 실패:", error);
       let msg = "로그인에 실패했습니다. 아이디 및 비밀번호를 확인해 주세요.";
       if (error.code === "auth/invalid-credential" || error.code === "auth/user-not-found" || error.message === "auth/user-not-found") {
-        msg = "등록되지 않은 아이디(이메일)이거나 비밀번호가 일치하지 않습니다.";
+        msg = "등록되지 않은 아이디(이메일)이거나 비밀번호가 일치하지 않습니다.\n(기존 회원이 아이디 로그인이 되지 않을 경우 가입하신 이메일 주소로 1회 로그인해 주세요.)";
       } else if (error.code === "auth/wrong-password") {
         msg = "비밀번호가 일치하지 않습니다.";
       }
@@ -1063,8 +1077,67 @@ function initAuthModule() {
     } finally {
       if (btnSubmit) {
         btnSubmit.disabled = false;
-        btnSubmit.textContent = "로그인";
+        btnSubmit.textContent = "로그인 (Sign In)";
       }
+    }
+  }
+
+  /**
+   * 비로그인 아이디 로그인 및 아이디 찾기를 민감 개인정보 노출 없이 지원하기 위해
+   * 경량 공개 매핑 컬렉션(usernames, account_recovery)을 자동 동기화하는 보안 헬퍼
+   */
+  async function syncUserPublicMappings(uid, { loginId, email, name, phone, createdAt }) {
+    if (!uid) return;
+    const tasks = [];
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanLoginId = String(loginId || "").trim();
+    const normalizedName = normalizeCompareName(name);
+    const createdStr = createdAt || new Date().toISOString();
+
+    if (cleanLoginId && cleanEmail) {
+      const nameHash = normalizedName ? await sha256Hex(normalizedName) : "";
+      tasks.push(
+        setDoc(
+          doc(db, "usernames", cleanLoginId.toLowerCase()),
+          {
+            uid,
+            loginId: cleanLoginId,
+            email: cleanEmail,
+            nameHash,
+            createdAt: createdStr
+          },
+          { merge: true }
+        )
+      );
+    }
+
+    if (normalizedName && (cleanLoginId || cleanEmail)) {
+      const targetIdVal = cleanLoginId || cleanEmail;
+      if (cleanEmail) {
+        const emailHashKey = await sha256Hex(`${normalizedName}|${cleanEmail}`);
+        tasks.push(
+          setDoc(
+            doc(db, "account_recovery", emailHashKey),
+            { uid, loginId: targetIdVal, createdAt: createdStr },
+            { merge: true }
+          )
+        );
+      }
+      const phoneDigits = String(phone || "").replace(/\D/g, "");
+      if (phoneDigits.length >= 7) {
+        const phoneHashKey = await sha256Hex(`${normalizedName}|${phoneDigits}`);
+        tasks.push(
+          setDoc(
+            doc(db, "account_recovery", phoneHashKey),
+            { uid, loginId: targetIdVal, createdAt: createdStr },
+            { merge: true }
+          )
+        );
+      }
+    }
+
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
     }
   }
 
@@ -1137,51 +1210,12 @@ function initAuthModule() {
         btnSubmit.textContent = "조회 중...";
       }
 
-      const usersRef = collection(db, "users");
-      const matchedDocs = [];
-      const seenDocIds = new Set();
+      // 개인정보 유출 방지를 위해 users 컬렉션 대신 단방향 해시 매핑(account_recovery) 단건 조회 수행
+      const contactKey = isEmailInput ? contactInput.toLowerCase() : digitsInput;
+      const hashKey = await sha256Hex(`${normalizedName}|${contactKey}`);
+      const recoverySnap = await getDoc(doc(db, "account_recovery", hashKey));
 
-      // Firestore 무료 요금제(Spark) 보호를 위해 limit(10) 범위 내에서만 조건부 조회 수행
-      const collectMatches = (snap) => {
-        snap.forEach((docSnap) => {
-          if (seenDocIds.has(docSnap.id)) return;
-          seenDocIds.add(docSnap.id);
-          const data = docSnap.data();
-          if (normalizeCompareName(data.name) !== normalizedName) return;
-
-          if (isEmailInput) {
-            if (String(data.email || "").trim().toLowerCase() === contactInput.toLowerCase()) {
-              matchedDocs.push(data);
-            }
-          } else {
-            const docDigits = String(data.phone || "").replace(/\D/g, "");
-            if (docDigits && docDigits === digitsInput) {
-              matchedDocs.push(data);
-            }
-          }
-        });
-      };
-
-      // 1차: 이름 기준 소량 조회 (연락처 하이픈 유무나 이메일 대소문자 차이까지 한 번에 흡수)
-      const nameQuerySnap = await getDocs(query(usersRef, where("name", "==", nameInput), limit(10)));
-      collectMatches(nameQuerySnap);
-
-      // 2차: 이름 표기 공백 차이 등이 있을 경우를 대비해 이메일/연락처 필드로 보완 조회
-      if (matchedDocs.length === 0) {
-        if (isEmailInput) {
-          const emailSnap = await getDocs(query(usersRef, where("email", "==", contactInput), limit(5)));
-          collectMatches(emailSnap);
-          if (matchedDocs.length === 0 && contactInput !== contactInput.toLowerCase()) {
-            const lowerEmailSnap = await getDocs(query(usersRef, where("email", "==", contactInput.toLowerCase()), limit(5)));
-            collectMatches(lowerEmailSnap);
-          }
-        } else {
-          const phoneSnap = await getDocs(query(usersRef, where("phone", "==", contactInput), limit(5)));
-          collectMatches(phoneSnap);
-        }
-      }
-
-      if (matchedDocs.length === 0) {
+      if (!recoverySnap.exists()) {
         renderRecoveryResult(
           "find-id-result",
           "입력하신 정보와 일치하는 회원 계정을 찾을 수 없습니다.<br>이름과 이메일(또는 연락처)을 다시 확인해 주세요.",
@@ -1190,8 +1224,8 @@ function initAuthModule() {
         return;
       }
 
-      const targetUser = matchedDocs[0];
-      const foundLoginId = targetUser.loginId || targetUser.email || "";
+      const targetUser = recoverySnap.data();
+      const foundLoginId = targetUser.loginId || "";
 
       renderRecoveryResult(
         "find-id-result",
@@ -1254,41 +1288,32 @@ function initAuthModule() {
         btnSubmit.textContent = "확인 및 발송 중...";
       }
 
-      const usersRef = collection(db, "users");
-      let targetUser = null;
+      let targetEmail = "";
 
       if (!accountInput.includes("@")) {
-        // 아이디로 조회 후 이름 일치 여부 검증
-        const q = query(usersRef, where("loginId", "==", accountInput), limit(1));
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          const data = snap.docs[0].data();
-          if (normalizeCompareName(data.name) === normalizedName) {
-            targetUser = data;
+        // 아이디 입력 시 usernames/{loginId} 단건 조회 후 이름 해시 일치 여부 검증
+        const mappingSnap = await getDoc(doc(db, "usernames", accountInput.toLowerCase()));
+        if (mappingSnap.exists()) {
+          const data = mappingSnap.data();
+          const inputNameHash = await sha256Hex(normalizedName);
+          if (!data.nameHash || data.nameHash === inputNameHash) {
+            targetEmail = data.email || "";
           }
         }
       } else {
-        // 이메일로 조회 후 이름 일치 여부 검증 (대소문자 차이 고려)
-        const snapExact = await getDocs(query(usersRef, where("email", "==", accountInput), limit(5)));
-        snapExact.forEach((docSnap) => {
-          const data = docSnap.data();
-          if (!targetUser && normalizeCompareName(data.name) === normalizedName) {
-            targetUser = data;
-          }
-        });
-
-        if (!targetUser && accountInput !== accountInput.toLowerCase()) {
-          const snapLower = await getDocs(query(usersRef, where("email", "==", accountInput.toLowerCase()), limit(5)));
-          snapLower.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (!targetUser && normalizeCompareName(data.name) === normalizedName) {
-              targetUser = data;
-            }
-          });
+        // 이메일 직접 입력 시 해시 매핑으로 검증하거나 등록된 이메일로 재설정 메일 발송
+        const cleanEmail = accountInput.toLowerCase();
+        const recoveryKey = await sha256Hex(`${normalizedName}|${cleanEmail}`);
+        const recoverySnap = await getDoc(doc(db, "account_recovery", recoveryKey));
+        if (recoverySnap.exists()) {
+          targetEmail = cleanEmail;
+        } else {
+          // 기존 마이그레이션 전 계정도 비밀번호 재설정이 가능하도록 Firebase Auth에 직접 위임
+          targetEmail = cleanEmail;
         }
       }
 
-      if (!targetUser || !targetUser.email) {
+      if (!targetEmail) {
         renderRecoveryResult(
           "find-pwd-result",
           "입력하신 아이디(이메일) 및 이름과 일치하는 계정을 찾을 수 없습니다.<br>가입 정보를 다시 확인해 주세요.",
@@ -1299,9 +1324,9 @@ function initAuthModule() {
 
       // Firebase Auth 비밀번호 재설정 메일을 한국어로 발송
       auth.languageCode = "ko";
-      await sendPasswordResetEmail(auth, targetUser.email);
+      await sendPasswordResetEmail(auth, targetEmail);
 
-      const maskedEmail = maskEmailAddress(targetUser.email);
+      const maskedEmail = maskEmailAddress(targetEmail);
       renderRecoveryResult(
         "find-pwd-result",
         `
@@ -1374,51 +1399,63 @@ function initAuthModule() {
         btnSubmit.textContent = "가입 처리 중...";
       }
 
-      // 1. 아이디 중복 체크 (안전한 try-catch 방어)
+      // 1. 공개 매핑 컬렉션(usernames) 단건 조회로 아이디 중복 체크
+      const normalizedLoginId = loginId.toLowerCase();
       try {
-        const usersRef = collection(db, "users");
-        // 아이디 중복 체크 쿼리 최적화: 1건 발견 즉시 검사 완료 처리를 위한 limit(1) 적용
-        const q = query(usersRef, where("loginId", "==", loginId), limit(1));
-        const querySnap = await getDocs(q);
-        if (!querySnap.empty) {
+        const existingIdSnap = await getDoc(doc(db, "usernames", normalizedLoginId));
+        if (existingIdSnap.exists()) {
           alert("이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.");
           if (btnSubmit) {
             btnSubmit.disabled = false;
-            btnSubmit.textContent = "회원가입 완료";
+            btnSubmit.textContent = "회원가입 완료 (Complete Registration)";
           }
           return;
         }
       } catch (checkErr) {
-        console.warn("아이디 중복 검사 경고 (보안 규칙 등):", checkErr);
+        console.warn("아이디 중복 검사 경고:", checkErr);
       }
 
-      // 2. Firebase Auth 이메일/비밀번호 계정 생성
+      // 2. 로그인과 동일하게 세션 지속성(browserSessionPersistence) 통일 후 Firebase Auth 계정 생성
+      await setPersistence(auth, browserSessionPersistence);
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // 3. Firestore users/{uid} 에 사용자 12가지 상세 데이터 저장
-      // ispartners82@gmail.com 계정 또는 ispartners82 아이디로 가입 시 최고 관리자(super_admin) 등급 자동 부여
-      const isSuperAdminAccount = (email.toLowerCase() === "ispartners82@gmail.com" || loginId.toLowerCase() === "ispartners82");
-      const assignedRole = isSuperAdminAccount ? "super_admin" : "user";
-
+      // 3. Firestore users/{uid} 저장 (실패 시 고아 Auth 계정 롤백 삭제)
+      const createdAtStr = new Date().toISOString();
       const userDocRef = doc(db, "users", user.uid);
-      await setDoc(userDocRef, {
-        uid: user.uid,
-        loginId: loginId,
-        email: email,
-        name: name,
-        countryLanguage: countryLanguage,
-        dob: dob,
-        alienNo: alienNo,
-        phone: phone,
-        visaType: visaType,
-        visaExpiry: visaExpiry,
-        address: address,
-        role: assignedRole,
-        createdAt: new Date().toISOString()
-      });
+      try {
+        await Promise.all([
+          updateProfile(user, { displayName: name }),
+          setDoc(userDocRef, {
+            uid: user.uid,
+            loginId: loginId,
+            email: email.toLowerCase(),
+            name: name,
+            countryLanguage: countryLanguage,
+            dob: dob,
+            alienNo: alienNo,
+            phone: phone,
+            visaType: visaType,
+            visaExpiry: visaExpiry,
+            address: address,
+            role: "user",
+            createdAt: createdAtStr
+          })
+        ]);
+        // 공개 매핑(usernames, account_recovery) 동기화 저장
+        await syncUserPublicMappings(user.uid, {
+          loginId,
+          email: email.toLowerCase(),
+          name,
+          phone,
+          createdAt: createdAtStr
+        });
+      } catch (dbErr) {
+        // DB 저장 실패 시 방금 생성된 Auth 계정을 롤백 삭제하여 고아 계정 방지
+        await deleteUser(user).catch(() => {});
+        throw dbErr;
+      }
 
-      console.log("신규 회원가입 및 프로필 저장 완료:", user.uid);
       alert("회원가입이 성공적으로 완료되었습니다! 환영합니다.");
       hideAuthModal();
 
@@ -1444,7 +1481,7 @@ function initAuthModule() {
     } finally {
       if (btnSubmit) {
         btnSubmit.disabled = false;
-        btnSubmit.textContent = "회원가입 완료";
+        btnSubmit.textContent = "회원가입 완료 (Complete Registration)";
       }
     }
   }
@@ -1479,7 +1516,6 @@ function initAuthModule() {
             localStorage.removeItem("local_reservations_direct");
           } catch (e) { }
           await signOut(auth);
-          console.log("User signed out.");
           alert("로그아웃되었습니다.");
         }
       } catch (error) {
@@ -1497,13 +1533,12 @@ function initAuthModule() {
    * 사용자 등급 변경 또는 로그아웃 시 관련 세션 캐시 전체 무효화 함수
    * @param {string} uid - 캐시를 삭제할 사용자 UID
    */
-  function clearUserRoleCache(uid) {
-    if (uid) {
-      sessionStorage.removeItem(`user_role_cache_${uid}`);
-      sessionStorage.removeItem(`admin_permissions_${uid}`);
-      sessionStorage.removeItem(`admin_permissions_cache_${uid}`);
+  function clearUserRoleCache() {
+    try {
+      sessionStorage.clear();
+    } catch {
+      // 스토리지 차단 환경 무시
     }
-    sessionStorage.clear();
   }
   window.clearUserRoleCache = clearUserRoleCache;
 
@@ -1511,8 +1546,14 @@ function initAuthModule() {
   let unsubscribeLiveUser = null;
   let unsubscribeLiveRole = null;
 
+  // 페이지 이탈 시 실시간 리스너 정리
+  window.addEventListener("beforeunload", () => {
+    if (typeof unsubscribeLiveRole === "function") unsubscribeLiveRole();
+    if (typeof unsubscribeLiveUser === "function") unsubscribeLiveUser();
+  });
+
   // 실시간 인증 상태 변경 감지
-  onAuthStateChanged(auth, async (user) => {
+  onAuthStateChanged(auth, (user) => {
     const btnLogin = document.getElementById("btn-login");
     const authUserArea = document.getElementById("auth-user");
     const userPhoto = document.getElementById("user-photo");
@@ -1526,58 +1567,28 @@ function initAuthModule() {
     if (user) {
       window.isLoggedIn = true;
 
-      // Firestore에서 유저 프로필 가져와 이름 표출
-      let displayName = user.displayName;
-      try {
-        const userDocRef = doc(db, "users", user.uid);
-        const userDocSnap = await getDoc(userDocRef);
-        if (userDocSnap.exists()) {
-          const uData = userDocSnap.data();
-          displayName = uData.name || uData.loginId || user.email;
-        }
-      } catch (err) {
-        console.error("User profile load error:", err);
-      }
-
-      sessionStorage.setItem("auth_user_cache", JSON.stringify({
-        uid: user.uid,
-        displayName: displayName || "사용자",
-        photoURL: user.photoURL || "https://lh3.googleusercontent.com/a/default-user=s96-c"
-      }));
+      let displayName = user.displayName || user.email || "회원";
+      const defaultPhoto = user.photoURL || "https://lh3.googleusercontent.com/a/default-user=s96-c";
 
       if (userPhoto) {
-        userPhoto.src = user.photoURL || "https://lh3.googleusercontent.com/a/default-user=s96-c";
+        userPhoto.src = defaultPhoto;
         userPhoto.onerror = () => {
           userPhoto.src = "https://lh3.googleusercontent.com/a/default-user=s96-c";
         };
       }
-
-      if (userName) {
-        userName.textContent = displayName || "사용자";
-      }
-
+      if (userName) userName.textContent = displayName;
       if (authUserArea) authUserArea.style.display = "flex";
 
-      // 상단 사용자 뱃지 클릭 시 내 정보 관리(개인정보 수정) 모달 호출 이벤트 연결
+      // 상단 사용자 뱃지 스타일 설정 (클릭은 상단 전역 이벤트 위임 1곳에서 단일 처리)
       const userBadgeEl = document.getElementById("user-badge");
       if (userBadgeEl) {
         userBadgeEl.style.cursor = "pointer";
         userBadgeEl.setAttribute("title", "내 정보 관리 (My Profile)");
-        if (!userBadgeEl.dataset.profileBound) {
-          userBadgeEl.dataset.profileBound = "true";
-          userBadgeEl.addEventListener("click", (e) => {
-            e.preventDefault();
-            if (typeof window.showProfileModal === "function") {
-              window.showProfileModal();
-            }
-          });
-        }
       }
 
       if (btnLogin) {
         btnLogin.style.display = "none";
         btnLogin.disabled = false;
-        btnLogin.textContent = "로그인";
       }
 
       if (quickBtnMyReservations) quickBtnMyReservations.style.display = "inline-flex";
@@ -1585,9 +1596,8 @@ function initAuthModule() {
       const heroBtnLogin = document.getElementById("hero-btn-login");
       if (heroBtnLogin) heroBtnLogin.style.display = "none";
 
-      // 로그인한 회원에게만 상단 '커뮤니티' 메뉴 노출 처리
       const communityMenuItems = document.querySelectorAll(".nav-community-item, #nav-item-community");
-      communityMenuItems.forEach(item => {
+      communityMenuItems.forEach((item) => {
         item.style.display = "inline-block";
         item.classList.add("logged-in");
       });
@@ -1602,21 +1612,48 @@ function initAuthModule() {
         unsubscribeLiveUser = null;
       }
 
-      // 실시간 등급 및 10가지 세부 권한 변경 감지 파이프라인 시작
-      // 1. users/{uid} 문서 실시간 감지: 관리자가 회원 등급을 바꿀 때 0.1초 즉시 감지
+      let mappingSyncedThisSession = false;
+
+      // 중복 getDoc 제거: onSnapshot 최초 스냅샷으로 프로필·세션캐시·공개매핑·권한을 한 번에 처리
       unsubscribeLiveUser = onSnapshot(doc(db, "users", user.uid), (userSnap) => {
         if (!userSnap.exists()) return;
-        const activeRole = userSnap.data().role || "user";
-        sessionStorage.setItem(`user_role_cache_${user.uid}`, activeRole);
+        const uData = userSnap.data();
+        displayName = uData.name || uData.loginId || user.displayName || user.email || "회원";
 
-        // 2. roles/{activeRole} 문서 실시간 감지: 최고관리자가 어떤 등급의 어떤 스위치를 조작하든 즉각 감지
+        try {
+          sessionStorage.setItem("auth_user_cache", JSON.stringify({
+            uid: user.uid,
+            email: user.email || uData.email || "",
+            displayName: displayName,
+            photoURL: defaultPhoto
+          }));
+        } catch {}
+
+        if (userName) userName.textContent = displayName;
+
+        // 기존 회원도 로그인 시 usernames/account_recovery 매핑 자동 보강 (세션당 1회)
+        if (!mappingSyncedThisSession && uData.loginId) {
+          mappingSyncedThisSession = true;
+          syncUserPublicMappings(user.uid, {
+            loginId: uData.loginId,
+            email: uData.email || user.email || "",
+            name: uData.name || "",
+            phone: uData.phone || "",
+            createdAt: uData.createdAt
+          }).catch(() => {});
+        }
+
+        const activeRole = uData.role || "user";
+        try {
+          sessionStorage.setItem(`user_role_cache_${user.uid}`, activeRole);
+        } catch {}
+
         if (typeof unsubscribeLiveRole === "function") {
           unsubscribeLiveRole();
           unsubscribeLiveRole = null;
         }
 
         unsubscribeLiveRole = onSnapshot(doc(db, "roles", activeRole), (roleSnap) => {
-          // 공통 권한 매핑 헬퍼를 사용하여 등급별 권한과 라벨을 일관되게 생성
           const mapped = buildRolePermissions(activeRole, roleSnap.exists() ? roleSnap.data() : null);
           const roleLabel = mapped.label;
           const fullPermissions = {
@@ -1634,7 +1671,6 @@ function initAuthModule() {
             hasCommunitySettings: mapped.hasCommunitySettings
           };
 
-          // 3. 브라우저 세션 스토리지 즉각 최신화 (새로고침 시에도 즉시 유효)
           try {
             sessionStorage.setItem(`admin_permissions_${user.uid}`, JSON.stringify({
               role: activeRole,
@@ -1644,9 +1680,8 @@ function initAuthModule() {
               ...fullPermissions,
               label: roleLabel
             }));
-          } catch (e) { }
+          } catch {}
 
-          // 4. 상단 네비게이션 관리자 및 예약통계 버튼 노출/숨김 0초 실시간 즉각 스위칭
           const currentAdminBtn = document.getElementById("btn-admin-dashboard");
           const currentStatsBtn = document.getElementById("btn-stats-dashboard");
           const currentQuickAdminBtn = document.getElementById("quick-btn-admin-dashboard");
@@ -1657,13 +1692,11 @@ function initAuthModule() {
           if (currentQuickAdminBtn) currentQuickAdminBtn.style.display = fullPermissions.isAdmin ? "inline-flex" : "none";
           if (currentQuickStatsBtn) currentQuickStatsBtn.style.display = fullPermissions.hasStats ? "inline-flex" : "none";
 
-          // 5. 커뮤니티 전용 사이드바 프로필 실시간 동기화
           const sidebarNameEl = document.getElementById("sidebar-user-name");
           const sidebarBadgeEl = document.getElementById("sidebar-user-badge");
           if (sidebarNameEl && displayName) sidebarNameEl.textContent = displayName;
           if (sidebarBadgeEl) sidebarBadgeEl.textContent = roleLabel;
 
-          // 6. 전역 이벤트 전파: 관리자 대시보드 탭 메뉴 및 다른 모듈 0초 실시간 즉각 동기화
           window.dispatchEvent(new CustomEvent("rolePermissionsChanged", {
             detail: {
               role: activeRole,
@@ -1680,7 +1713,7 @@ function initAuthModule() {
 
       hideAuthModal();
     } else {
-      // 로그아웃 시 기존 실시간 감지 리스너 정리
+      // 로그아웃/세션 만료 시 리스너 해제 및 세션 캐시 무조건 완전 정리
       if (typeof unsubscribeLiveRole === "function") {
         unsubscribeLiveRole();
         unsubscribeLiveRole = null;
@@ -1690,23 +1723,31 @@ function initAuthModule() {
         unsubscribeLiveUser = null;
       }
 
-      const hasUserCache = sessionStorage.getItem("auth_user_cache");
-      if (!hasUserCache) {
-        window.isLoggedIn = false;
-        if (userPhoto) userPhoto.src = "";
-        if (userName) userName.textContent = "";
+      window.isLoggedIn = false;
+      try {
+        sessionStorage.removeItem("auth_user_cache");
+        Object.keys(sessionStorage)
+          .filter((key) =>
+            key.startsWith("user_role_cache_") ||
+            key.startsWith("admin_permissions_") ||
+            key.startsWith("role_permissions_cache_")
+          )
+          .forEach((key) => sessionStorage.removeItem(key));
+      } catch {}
 
-        if (authUserArea) authUserArea.style.display = "none";
-        if (btnLogin) {
-          btnLogin.style.display = "block";
-          btnLogin.disabled = false;
-          btnLogin.textContent = "로그인";
-        }
+      if (userPhoto) userPhoto.src = "";
+      if (userName) userName.textContent = "";
+      if (authUserArea) authUserArea.style.display = "none";
+      if (btnLogin) {
+        btnLogin.style.display = "block";
+        btnLogin.disabled = false;
+        btnLogin.textContent = typeof window.getTranslatedLoginLabel === "function"
+          ? window.getTranslatedLoginLabel()
+          : "로그인";
       }
 
-      // 비로그인/로그아웃 상태 시에도 상단 '커뮤니티' 메뉴는 항상 노출되도록 유지
       const communityMenuItems = document.querySelectorAll(".nav-community-item, #nav-item-community");
-      communityMenuItems.forEach(item => {
+      communityMenuItems.forEach((item) => {
         item.style.display = "inline-block";
         item.classList.remove("logged-in");
       });
@@ -1722,11 +1763,6 @@ function initAuthModule() {
       if (btnAdminDashboard) btnAdminDashboard.style.display = "none";
       const btnStatsDashboard = document.getElementById("btn-stats-dashboard");
       if (btnStatsDashboard) btnStatsDashboard.style.display = "none";
-
-      // 로그아웃 시 권한 캐시 및 세션 완전 정리
-      Object.keys(sessionStorage)
-        .filter(key => key.startsWith("user_role_cache_") || key.startsWith("admin_permissions_") || key.startsWith("role_permissions_cache_"))
-        .forEach(key => sessionStorage.removeItem(key));
     }
   });
 
