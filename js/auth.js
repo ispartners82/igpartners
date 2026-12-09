@@ -1,9 +1,9 @@
-import { auth, db } from "./firebase-db.js?v=261209_3";
+import { auth, db } from "./firebase-db.js?v=261209_4";
 import {
   buildCountryLangSelectOptionsHtml,
   buildRolePermissions
-} from "./lang-config.js?v=261209_3";
-import { escapeHtml, sha256Hex } from "./common-utils.js?v=261209_3";
+} from "./lang-config.js?v=261209_4";
+import { escapeHtml, sha256Hex } from "./common-utils.js?v=261209_4";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -1567,7 +1567,19 @@ function initAuthModule() {
     if (user) {
       window.isLoggedIn = true;
 
-      let displayName = user.displayName || user.email || "회원";
+      // 세션 캐시에 동일 UID의 실명이 이미 있으면 최우선 유지하여 이메일로 깜빡이는 Layout Shift 원천 차단
+      let cachedDisplayName = "";
+      try {
+        const rawCache = sessionStorage.getItem("auth_user_cache");
+        if (rawCache) {
+          const parsedCache = JSON.parse(rawCache);
+          if (parsedCache && parsedCache.uid === user.uid && parsedCache.displayName) {
+            cachedDisplayName = parsedCache.displayName;
+          }
+        }
+      } catch {}
+
+      let displayName = cachedDisplayName || user.displayName || user.email || "회원";
       const defaultPhoto = user.photoURL || "https://lh3.googleusercontent.com/a/default-user=s96-c";
 
       if (userPhoto) {
@@ -1576,7 +1588,9 @@ function initAuthModule() {
           userPhoto.src = "https://lh3.googleusercontent.com/a/default-user=s96-c";
         };
       }
-      if (userName) userName.textContent = displayName;
+      if (userName && userName.textContent !== displayName) {
+        userName.textContent = displayName;
+      }
       if (authUserArea) authUserArea.style.display = "flex";
 
       // 상단 사용자 뱃지 스타일 설정 (클릭은 상단 전역 이벤트 위임 1곳에서 단일 처리)
@@ -1629,7 +1643,14 @@ function initAuthModule() {
           }));
         } catch {}
 
-        if (userName) userName.textContent = displayName;
+        if (userName && userName.textContent !== displayName) {
+          userName.textContent = displayName;
+        }
+
+        // 기존 계정의 Firebase Auth displayName이 비어 있거나 다르면 실명으로 1회 자동 동기화 (최초 로그인 시에도 이메일 노출 방지)
+        if (uData.name && user.displayName !== uData.name) {
+          updateProfile(user, { displayName: uData.name }).catch(() => {});
+        }
 
         // 기존 회원도 로그인 시 usernames/account_recovery 매핑 자동 보강 (세션당 1회)
         if (!mappingSyncedThisSession && uData.loginId) {

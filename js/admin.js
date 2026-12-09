@@ -1,4 +1,4 @@
-import { db, auth } from "./firebase-db.js?v=261209_3";
+import { db, auth } from "./firebase-db.js?v=261209_4";
 // 15개국어 및 권한 공통 기준 데이터 모듈 임포트
 import {
   LANG_LIST,
@@ -8,7 +8,7 @@ import {
   normalizeUserLangKey,
   DEFAULT_AVAILABLE_ROLES,
   buildRolePermissions
-} from "./lang-config.js?v=261209_3";
+} from "./lang-config.js?v=261209_4";
 // 공통 보안 이스케이프, 이미지 압축, 페이지네이션, 드래그 정렬, 솔라피 프록시 모듈 임포트
 import {
   escapeHtml,
@@ -19,10 +19,10 @@ import {
   initTableDragReorder,
   sendViaSolapiProxy,
   formatInterpretationBadge
-} from "./common-utils.js?v=261209_3";
+} from "./common-utils.js?v=261209_4";
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
-import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_3";
-import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_3";
+import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_4";
+import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_4";
 import { 
   collection, 
   query, 
