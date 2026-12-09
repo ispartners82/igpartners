@@ -1,4 +1,4 @@
-import { db, auth } from "./firebase-db.js?v=261209_2";
+import { db, auth } from "./firebase-db.js?v=261209_3";
 // 15개국어 및 권한 공통 기준 데이터 모듈 임포트
 import {
   LANG_LIST,
@@ -8,7 +8,7 @@ import {
   normalizeUserLangKey,
   DEFAULT_AVAILABLE_ROLES,
   buildRolePermissions
-} from "./lang-config.js?v=261209_2";
+} from "./lang-config.js?v=261209_3";
 // 공통 보안 이스케이프, 이미지 압축, 페이지네이션, 드래그 정렬, 솔라피 프록시 모듈 임포트
 import {
   escapeHtml,
@@ -19,10 +19,10 @@ import {
   initTableDragReorder,
   sendViaSolapiProxy,
   formatInterpretationBadge
-} from "./common-utils.js?v=261209_2";
+} from "./common-utils.js?v=261209_3";
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
-import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_2";
-import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_2";
+import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_3";
+import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_3";
 import { 
   collection, 
   query, 
@@ -497,19 +497,6 @@ function initPage() {
     }, (error) => {
       console.error("Firestore reservations listener error:", error);
       reservationList.innerHTML = `<tr><td colspan="19" class="table-empty">예약 데이터를 불러오는 중 오류가 발생했습니다.</td></tr>`;
-    });
-  }
-      try {
-        const localData = localStorage.getItem("local_reservations");
-        if (localData) {
-          localItems = JSON.parse(localData);
-        }
-      } catch (e) {}
-
-      allLoadedReservations = [...localItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      cachedFilteredReservations = filterReservations(allLoadedReservations);
-      // 페이지네이션이 적용된 전체 필터 목록과 전체 원본 목록 전달
-      renderReservations(cachedFilteredReservations, allLoadedReservations);
     });
   }
 

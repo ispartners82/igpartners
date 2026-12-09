@@ -2,8 +2,8 @@
  * 관리자 전용 기존 가입 회원 보안 매핑(usernames / account_recovery) 일괄 동기화 모듈
  * users 컬렉션 비공개화 이후 기존 회원의 아이디 로그인 및 아이디 찾기를 100% 호환 보장합니다.
  */
-import { db } from "./firebase-db.js?v=261209_2";
-import { sha256Hex } from "./common-utils.js?v=261209_2";
+import { db } from "./firebase-db.js?v=261209_3";
+import { sha256Hex } from "./common-utils.js?v=261209_3";
 import { collection, getDocs, doc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 function normalizeName(val) {

@@ -4,8 +4,8 @@
  * Firestore 읽기 비용을 절감하고 즉각적인 화면 렌더링을 제공합니다.
  */
 
-import { db } from "/js/firebase-db.js?v=261209_2";
-import { escapeHtml, sanitizeUrl, getTtlCache, setTtlCache } from "/js/common-utils.js?v=261209_2";
+import { db } from "/js/firebase-db.js?v=261209_3";
+import { escapeHtml, sanitizeUrl, getTtlCache, setTtlCache } from "/js/common-utils.js?v=261209_3";
 import { collection, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const CACHE_KEY = "cached_partners_data";

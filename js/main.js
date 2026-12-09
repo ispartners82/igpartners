@@ -1,6 +1,6 @@
 // Firebase Auth 및 15개국어 공통 기준 데이터 임포트
-import { auth } from "./firebase-db.js?v=261209_2";
-import { LANG_LIST } from "./lang-config.js?v=261209_2";
+import { auth } from "./firebase-db.js?v=261209_3";
+import { LANG_LIST } from "./lang-config.js?v=261209_3";
 
 /**
  * 언어 선택 시 호출되는 액션 함수 (로그인 세션 검증 후 병원 선택 화면으로 이동)
