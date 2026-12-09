@@ -1,5 +1,5 @@
-import { db, auth } from "./firebase-db.js?v=261209_4";
-import { escapeHtml, sanitizeUrl, getTtlCache, setTtlCache } from "./common-utils.js?v=261209_4";
+import { db, auth } from "./firebase-db.js?v=261209_7";
+import { escapeHtml, sanitizeUrl, getTtlCache, setTtlCache } from "./common-utils.js?v=261209_7";
 import { collection, query, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const CACHE_KEY = "cached_clinics_list_v2";
@@ -180,7 +180,7 @@ async function initClinicPage() {
   let enrichFn = null;
   if (DYNAMIC_8_LANGS.has(currentLang)) {
     try {
-      const mod = await import("./clinic-translations-8langs.js?v=261209_4");
+      const mod = await import("./clinic-translations-8langs.js?v=261209_7");
       enrichFn = mod.enrichClinicWithMissing8Langs;
     } catch (e) {
       console.warn("8개국어 보강 번역 모듈 동적 로드 실패:", e);

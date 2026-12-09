@@ -4,8 +4,8 @@
  * 각 광고별 슬라이드 간격(slideInterval)에 맞춰 사진을 자동 롤링합니다.
  */
 
-import { db } from "/js/firebase-db.js?v=261209_4";
-import { escapeHtml, sanitizeUrl, getTtlCache, setTtlCache } from "/js/common-utils.js?v=261209_4";
+import { db } from "/js/firebase-db.js?v=261209_7";
+import { escapeHtml, sanitizeUrl, getTtlCache, setTtlCache } from "/js/common-utils.js?v=261209_7";
 import { collection, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const CACHE_KEY = "cached_home_ads_data";

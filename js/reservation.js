@@ -1,9 +1,9 @@
 // Firebase DB, Auth 및 공용 유틸리티 모듈 임포트
-import { db, auth } from "./firebase-db.js?v=261209_4";
-import { sendViaSolapiProxy } from "./common-utils.js?v=261209_4";
+import { db, auth } from "./firebase-db.js?v=261209_7";
+import { sendViaSolapiProxy } from "./common-utils.js?v=261209_7";
 import { collection, addDoc, serverTimestamp, doc, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { i18n, privacyContents } from "./i18n-reservation.js?v=261209_4";
+import { i18n, privacyContents } from "./i18n-reservation.js?v=261209_7";
 
 function initReservationPage() {
   // Cloudflare Workers 솔라피 보안 프록시 URL (시크릿 키는 Workers 환경변수에서만 안전하게 관리)

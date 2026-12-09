@@ -1,9 +1,9 @@
-import { auth, db } from "./firebase-db.js?v=261209_4";
+import { auth, db } from "./firebase-db.js?v=261209_7";
 import {
   buildCountryLangSelectOptionsHtml,
   buildRolePermissions
-} from "./lang-config.js?v=261209_4";
-import { escapeHtml, sha256Hex } from "./common-utils.js?v=261209_4";
+} from "./lang-config.js?v=261209_7";
+import { escapeHtml, sha256Hex } from "./common-utils.js?v=261209_7";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,

@@ -1,7 +1,7 @@
 /**
  * 15개 국어 공통 기준 데이터는 lang-config.js에서 단일 관리하며 하위 호환을 위해 재export합니다.
  */
-import { LANG_LIST } from "./lang-config.js?v=261209_4";
+import { LANG_LIST } from "./lang-config.js?v=261209_7";
 export { LANG_LIST };
 
 // 비모듈 일반 스크립트에서도 전역적으로 접근할 수 있도록 window 객체에 바인딩
@@ -375,10 +375,7 @@ document.addEventListener("DOMContentLoaded", () => {
     scheduleBrandVisibilityUpdate();
   }
 
-  // 초기 진입 시 현재 경로 탭 하이라이트 및 인증 배지 즉시 반영
-  updateActiveNavLinks();
-
-  // 모바일 햄버거 메뉴 및 반응형 레이아웃 제어 요소 캐싱
+  // 모바일 햄버거 메뉴 및 반응형 레이아웃 제어 요소 사전 캐싱 (TDZ 오류 방지)
   const navToggle = document.getElementById("nav-toggle");
   const navMenu = document.getElementById("nav-menu");
   const navContainer = document.querySelector(".nav-container");
@@ -388,14 +385,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const navLogoEl = document.querySelector(".nav-logo");
 
   let brandRafId = null;
-  function scheduleBrandVisibilityUpdate() {
-    if (brandRafId !== null) return;
-    brandRafId = window.requestAnimationFrame(() => {
-      brandRafId = null;
-      updateBrandTextVisibility();
-    });
-  }
-
   function updateBrandTextVisibility() {
     if (!brandTextEl || !navLogoEl) return;
 
@@ -415,7 +404,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     brandTextEl.classList.remove("brand-text-collapsed");
   }
+
+  function scheduleBrandVisibilityUpdate() {
+    if (brandRafId !== null) return;
+    brandRafId = window.requestAnimationFrame(() => {
+      brandRafId = null;
+      updateBrandTextVisibility();
+    });
+  }
   window.updateBrandTextVisibility = scheduleBrandVisibilityUpdate;
+
+  // 초기 진입 시 현재 경로 탭 하이라이트 및 인증 배지 즉시 반영
+  updateActiveNavLinks();
 
   function handleResponsiveLayout() {
     if (!authArea || !navMenu || !navContainer) return;

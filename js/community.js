@@ -4,9 +4,9 @@
  * - 비밀글/권한 검증, XSS 방어, 중복 제출 방지 및 조회수 원자적 증분(increment) 적용
  */
 
-import { auth, db } from "./firebase-db.js?v=261209_4";
-import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261209_4";
-import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261209_4";
+import { auth, db } from "./firebase-db.js?v=261209_7";
+import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261209_7";
+import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261209_7";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, query, limit, orderBy, addDoc, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 

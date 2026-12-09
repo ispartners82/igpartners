@@ -1,4 +1,4 @@
-import { db, auth } from "./firebase-db.js?v=261209_4";
+import { db, auth } from "./firebase-db.js?v=261209_7";
 // 15개국어 및 권한 공통 기준 데이터 모듈 임포트
 import {
   LANG_LIST,
@@ -8,7 +8,7 @@ import {
   normalizeUserLangKey,
   DEFAULT_AVAILABLE_ROLES,
   buildRolePermissions
-} from "./lang-config.js?v=261209_4";
+} from "./lang-config.js?v=261209_7";
 // 공통 보안 이스케이프, 이미지 압축, 페이지네이션, 드래그 정렬, 솔라피 프록시 모듈 임포트
 import {
   escapeHtml,
@@ -19,10 +19,10 @@ import {
   initTableDragReorder,
   sendViaSolapiProxy,
   formatInterpretationBadge
-} from "./common-utils.js?v=261209_4";
+} from "./common-utils.js?v=261209_7";
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
-import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_4";
-import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_4";
+import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_7";
+import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_7";
 import { 
   collection, 
   query, 
@@ -1174,12 +1174,11 @@ function initPage() {
     if (tabPermissions) {
       tabPermissions.addEventListener("click", () => {
         switchTabSeamlessly(tabPermissions, contentPermissions, "tab-permissions", () => {
-          // 성능 최적화: 이미 roles 감시 리스너가 등록되어 있는 경우 initRolesAndListen()의 중복 쿼리 등록을 차단하고 loadUsers()만 실행하여 메뉴 랙 방지
-          if (unsubscribeRoles) {
-            loadUsers();
-          } else {
+          // 새로고침 직후(unsubscribeRoles 미등록 상태)에도 등급 리스너와 회원 목록을 함께 로드
+          if (!unsubscribeRoles) {
             initRolesAndListen();
           }
+          loadUsers();
         });
       });
     }
@@ -1188,15 +1187,15 @@ function initPage() {
     if (tabSms) {
       tabSms.addEventListener("click", () => {
         switchTabSeamlessly(tabSms, contentSms, "tab-sms", () => {
-          // 이미 메모리에 가입 회원 목록이 로드되어 있으면 추가 DB 조회 없이 즉시 문자발송 리스트를 렌더링하고, 없으면 loadUsers() 실행
           if (allLoadedUsers.length > 0) {
             buildSmsRoleFilterOptions();
             renderSmsLangStats(allLoadedUsers);
             applySmsUserFiltersAndRender(false);
-          } else if (unsubscribeRoles) {
-            loadUsers();
           } else {
-            initRolesAndListen();
+            if (!unsubscribeRoles) {
+              initRolesAndListen();
+            }
+            loadUsers();
           }
         });
       });
