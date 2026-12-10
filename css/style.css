@@ -3651,27 +3651,37 @@ body.home-page {
     box-shadow: 0 0 10px rgba(0, 243, 255, 0.35) !important;
   }
 
-  /* 세로형 슬라이딩 서랍 메뉴 (2단 헤더 높이 94px에 맞춰 상단 시작점 정밀 조정) */
+  /* 세로형 슬라이딩 서랍 메뉴 (언어 길이에 맞춰 가로 폭이 자동 조절되는 초슬림 서랍 구조) */
   .nav-menu {
     position: fixed;
     top: 94px;
-    right: -210px;
+    right: 0;
     left: auto;
-    width: 210px;
+    width: max-content;
+    min-width: 132px;
+    max-width: 165px;
     height: calc(100vh - 94px);
     background: rgba(12, 16, 32, 0.96);
     backdrop-filter: blur(25px);
     -webkit-backdrop-filter: blur(25px);
     flex-direction: column;
-    padding: 1.5rem 1.25rem;
-    gap: 0.75rem;
+    padding: 1rem 0.6rem;
+    gap: 0.6rem;
     align-items: center;
+    box-sizing: border-box;
     border-left: 2px solid rgba(0, 243, 255, 0.85);
     border-top: none;
-    transition: 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    transform: translateX(calc(100% + 16px));
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
     overflow-y: auto;
     box-shadow: -5px 0 25px rgba(0, 0, 0, 0.45), -3px 0 12px rgba(0, 243, 255, 0.25);
     z-index: 1005;
+  }
+
+  /* 15개국어 드롭다운 패널이 열린 상태에서는 좁은 서랍 경계에 잘리지 않도록 오버플로우 해제 */
+  .nav-menu:has(.nav-lang-menu-panel.show),
+  .nav-menu:has(.nav-lang-menu-panel.active) {
+    overflow: visible;
   }
 
   /* 스크롤 시에도 2단 헤더 높이에 맞추어 서랍 메뉴 위치 고정 */
@@ -3680,13 +3690,41 @@ body.home-page {
     height: calc(100vh - 94px);
   }
 
-  /* 햄버거 클릭 시 우측에서 등장하는 활성화 클래스 */
+  /* 햄버거 클릭 시 우측에서 부드럽게 등장하는 활성화 클래스 */
   .nav-menu.active {
     right: 0;
     left: auto;
+    transform: translateX(0);
   }
 
-  /* 모바일 네비게이션 아이템 부모 컨테이너 가로폭 강제 확장 (자식인 a 태그가 160px 크기를 온전히 가질 수 있게 보장) */
+  /* 모바일 서랍 내 언어선택 드롭다운 컨테이너 및 버튼 폭 최적화 */
+  .nav-menu .nav-lang-dropdown-wrapper {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .nav-menu .nav-lang-trigger {
+    width: 100%;
+    justify-content: center;
+    padding: 0.4rem 0.55rem;
+    gap: 5px;
+    font-size: 0.8rem;
+    box-sizing: border-box;
+  }
+
+  .nav-menu .nav-lang-text {
+    font-size: 0.78rem;
+  }
+
+  /* 좁아진 모바일 서랍에서 15개국어 목록 패널이 왼쪽 바깥 방향으로 자연스럽게 펼쳐지도록 보정 */
+  .nav-menu .nav-lang-menu-panel {
+    right: 0;
+    left: auto;
+    width: 210px;
+    max-width: calc(100vw - 24px);
+  }
+
+  /* 모바일 네비게이션 아이템 부모 컨테이너 가로폭 100% 확장 */
   .nav-item {
     width: 100%;
     display: flex;
@@ -3694,135 +3732,140 @@ body.home-page {
     align-items: center;
   }
 
-  /* [디자인 일관성 적용] 서랍 내부 메뉴 링크를 하단 예약내역 버튼과 동일한 뱃지/버튼 스타일로 구현 */
+  /* 서랍 내부 메뉴 링크를 서랍 너비에 꽉 차는 콤팩트 버튼으로 통일하고 긴 다국어는 2줄 줄바꿈 허용 */
   .nav-link {
-    font-size: 0.9rem; /* 뱃지 버튼 크기와 통일하기 위해 크기 축소 */
-    width: 160px !important; /* 다른 모든 버튼들과 가로폭을 완벽히 일치시키기 위해 160px 강제 고정 */
-    max-width: 160px !important;
-    margin: 0 auto !important; /* 중앙 정렬 보장 */
+    font-size: 0.82rem;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
     box-sizing: border-box !important;
-    text-align: center; /* 메뉴 텍스트 정중앙 배치 */
-    padding: 0.6rem 1rem; /* 뱃지 버튼과 높이감을 동일하게 맞춤 */
-    background: rgba(255, 255, 255, 0.04); /* 하단 예약내역 버튼과 동일한 반투명 다크 그레이 배경 */
-    border: 1px solid rgba(0, 243, 255, 0.5) !important; /* 밝고 깨끗한 형광 시안 테두리선 적용 */
-    border-radius: 10px; /* 둥근 모서리 통일 */
+    text-align: center;
+    padding: 0.55rem 0.55rem;
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.25;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(0, 243, 255, 0.5) !important;
+    border-radius: 10px;
     color: var(--text-secondary);
-    display: flex !important; /* 일치된 렌더링을 위해 flex로 통일 */
+    display: flex !important;
     justify-content: center;
     align-items: center;
     transition: var(--transition-smooth);
   }
 
-  /* [디자인 일관성 적용] 서랍 내부 메뉴 링크 활성화/호버 시 디자인 */
+  /* 서랍 내부 메뉴 링크 활성화/호버 시 디자인 */
   .nav-link:hover,
   .nav-link.active {
-    background: rgba(0, 243, 255, 0.08); /* 형광 시안 배경 반사 효과 */
+    background: rgba(0, 243, 255, 0.08);
     color: #ffffff;
-    border-color: rgba(0, 243, 255, 1) !important; /* 호버 시 가장 밝은 100% 불투명도 형광 시안 테두리 노출 */
-    box-shadow: 0 0 8px rgba(0, 243, 255, 0.35); /* 테두리 글로우 네온 효과 추가 */
+    border-color: rgba(0, 243, 255, 1) !important;
+    box-shadow: 0 0 8px rgba(0, 243, 255, 0.35);
   }
 
   .nav-link::after {
     display: none; /* 모바일 모드에선 하단 밑줄 장식 비활성화 */
   }
 
-  /* [디자인 일관성 적용] 예약 및 의료통역 버튼을 하단 관리자 버튼과 일치하는 강조형 그라데이션 뱃지로 수정 */
+  /* 예약 및 의료통역 강조 버튼을 서랍 폭에 맞춰 100% 통일하고 긴 외국어는 2줄 줄바꿈 지원 */
   .btn-nav-booking {
-    display: flex !important; /* 레이아웃 버그 및 하단 관리자 버튼과의 정렬 일치를 위해 flex로 전환 */
+    display: flex !important;
     justify-content: center;
     align-items: center;
-    width: 160px !important; /* 다른 모든 버튼들과 가로폭을 완벽히 일치시키기 위해 160px 강제 고정 */
-    max-width: 160px !important;
+    width: 100% !important;
+    max-width: 100% !important;
     text-align: center;
-    border-radius: 10px !important; /* 모서리 통일 */
-    padding: 0.6rem 1rem !important; /* 일반 메뉴 버튼들과 높이 일관성 매칭 */
-    margin: 0 auto !important; /* 추가 마진을 제거하여 드로어 공통 gap에 의해 모든 메뉴 간격이 동일하게 일치되도록 수정 */
+    border-radius: 10px !important;
+    padding: 0.55rem 0.55rem !important;
+    margin: 0 auto !important;
     box-sizing: border-box !important;
-    border-bottom: none !important; /* 일반 메뉴의 얇은 하단 경계선이 보더 버튼 아래 중복으로 비치지 않도록 강제 제거 */
-    /* 스타일 일관성: 관리자 버튼과 비견되는 인디고-퍼플 프리미엄 그라데이션 뱃지 적용 */
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.25;
+    border-bottom: none !important;
     background: linear-gradient(135deg, var(--accent-indigo) 0%, var(--accent-purple) 100%) !important;
-    border: 1px solid rgba(0, 243, 255, 0.75) !important; /* 밝고 깨끗한 형광 시안 테두리선 강제 추가 */
+    border: 1px solid rgba(0, 243, 255, 0.75) !important;
     color: #ffffff !important;
-    font-size: 0.9rem; /* 다른 버튼들과 통일 */
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25); /* 입체적인 뱃지 느낌을 위한 그림자 */
+    font-size: 0.82rem;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
   }
 
-  /* [디자인 일관성 적용] 예약 및 의료통역 버튼 호버 시 스타일 */
+  /* 예약 및 의료통역 버튼 호버 시 스타일 */
   .btn-nav-booking:hover {
     transform: translateY(-1px);
-    border-color: rgba(0, 243, 255, 1) !important; /* 호버 시 형광 시안 100% 강조 */
+    border-color: rgba(0, 243, 255, 1) !important;
     box-shadow: 0 6px 15px rgba(99, 102, 241, 0.4), 0 0 10px rgba(0, 243, 255, 0.4) !important;
   }
 
-  /* 서랍 내 삽입되는 동적 로그인 영역 컨테이너 (가운데 정렬) */
+  /* 서랍 내 삽입되는 동적 로그인 영역 컨테이너 (가운데 정렬 및 여백 콤팩트화) */
   .nav-auth-area {
     margin-left: 0;
-    margin-top: 1.25rem; /* 로그인 영역 이전 여백 축소 */
-    padding-top: 1.25rem; /* 안쪽 상단 패딩 축소 */
-    border-top: 1px solid rgba(255, 255, 255, 0.08); /* 구분 실선 추가 */
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
     width: 100%;
     display: flex;
-    justify-content: center; /* 로고 너비에 맞춰 정중앙 정렬 */
+    justify-content: center;
   }
 
-  /* 핵심 버그 픽스]
-     nav-auth-area가 nav-container의 직접 자식일 때(JS 이동 전)는 숨깁니다.
-     JS의 handleResponsiveLayout()이 nav-menu.appendChild(authArea)로 이동시키면
-     이 선택자가 더 이상 일치하지 않아 위의 .nav-auth-area 스타일(display:flex)이 자동 적용됩니다.
-  */
+  /* nav-auth-area가 nav-container의 직접 자식일 때(JS 이동 전)는 숨기고, nav-menu로 이동된 후 노출 */
   .nav-container > .nav-auth-area {
     display: none !important;
   }
 
-  /* 
-     [사용자 경험 개선] 로그인 유저 뱃지 세로 배열 정의
-     모바일 서랍 메뉴에서도 데스크톱과 일치하도록 하나의 둥근 사각형 형광 테두리로 깔끔하게 묶어줍니다.
-  */
+  /* 로그인 유저 뱃지 세로 배열 및 서랍 너비 100% 맞춤 */
   .auth-user-badge {
     flex-direction: column;
-    align-items: center; /* 로고와 균형을 위해 세로 정중앙 배치 */
-    width: 160px !important; /* 다른 모든 버튼들과 가로폭을 완벽히 일치시키기 위해 160px 강제 고정 */
-    max-width: 160px !important;
+    align-items: center;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
     margin: 0 auto !important;
-    gap: 0.4rem; /* 세로 정렬 시 버튼 간 간격을 콤팩트하게 튜닝 */
-    padding: 0.5rem !important; /* 내부 간격을 더 단정하게 확보 */
-    border: 1px solid rgba(0, 243, 255, 0.55) !important; /* 형광 테두리 명시 */
-    border-radius: 12px !important; /* 세로형 정렬에 맞는 둥근 모서리 적용 */
-    box-shadow: 0 0 10px rgba(0, 243, 255, 0.15) !important; /* 미세 네온 백글로우 */
+    gap: 0.4rem;
+    padding: 0.45rem !important;
+    border: 1px solid rgba(0, 243, 255, 0.55) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 0 10px rgba(0, 243, 255, 0.15) !important;
   }
 
   /* 프로필 캡슐 가로폭 제한 정렬 (이중 테두리 및 겹침 방지를 위해 외곽선 및 배경 제거) */
   .user-capsule {
-    width: 100% !important; /* 부모 너비에 맞게 100% 확장 */
+    width: 100% !important;
     max-width: 100% !important;
-    justify-content: center; /* 캡슐 내부 이름 정중앙 정렬 */
-    padding: 0.2rem 0 !important; /* 안쪽 패딩 조율로 콤팩트화 */
-    background: transparent !important; /* 배경 제거 */
-    border: none !important; /* 이중 보더 제거 */
+    justify-content: center;
+    padding: 0.2rem 0 !important;
+    background: transparent !important;
+    border: none !important;
     box-shadow: none !important;
   }
 
   .user-avatar {
-    width: 20px; /* 아바타 크기 축소 */
+    width: 20px;
     height: 20px;
   }
 
   .user-nickname {
-    font-size: 0.8rem; /* 모바일 가독성을 위해 0.8rem 유지 */
-    max-width: none;
+    font-size: 0.78rem;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  /* 서랍용 예약내역 및 관리자 버튼 터치 영역 보정 (로고 비례 아담화) */
+  /* 서랍용 예약내역 및 관리자 버튼 가로폭 100% 통일 및 다국어 2줄 줄바꿈 지원 */
   .btn-nav-action {
-    width: 160px !important; /* 다른 모든 버튼들과 가로폭을 완벽히 일치시키기 위해 160px 강제 고정 */
-    max-width: 160px !important;
+    width: 100% !important;
+    max-width: 100% !important;
     justify-content: center;
-    padding: 0.6rem 1rem; /* 다른 버튼들과 상하 높이 통일 */
-    font-size: 0.9rem;
+    text-align: center;
+    padding: 0.55rem 0.5rem;
+    font-size: 0.82rem;
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.25;
     border-radius: 10px;
     box-sizing: border-box !important;
-    border: 1px solid rgba(0, 243, 255, 0.6) !important; /* 예약내역, 관리자 버튼 등에도 형광 시안 테두리 부여 */
-    display: flex !important; /* 레이아웃 어긋남 방지를 위해 inline-flex에서 flex로 일관성 정렬 */
+    border: 1px solid rgba(0, 243, 255, 0.6) !important;
+    display: flex !important;
   }
 
   .btn-nav-action:hover {
@@ -3830,19 +3873,22 @@ body.home-page {
     box-shadow: 0 0 8px rgba(0, 243, 255, 0.35) !important;
   }
 
-  /* 서랍용 로그아웃 버튼 디자인 보정 (가독성을 위한 배경 톤 및 크기 제한) */
+  /* 서랍용 로그아웃 버튼 가로폭 100% 통일 */
   .btn-nav-logout {
-    width: 160px !important; /* 다른 모든 버튼들과 가로폭을 완벽히 일치시키기 위해 160px 강제 고정 */
-    max-width: 160px !important;
+    width: 100% !important;
+    max-width: 100% !important;
     text-align: center;
-    padding: 0.6rem 1rem; /* 다른 버튼들과 상하 높이 통일 */
-    font-size: 0.9rem;
+    padding: 0.55rem 0.5rem;
+    font-size: 0.82rem;
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.25;
     background: rgba(244, 63, 94, 0.08);
     color: #fda4af;
     border-radius: 10px;
     margin-top: 0.25rem;
-    box-sizing: border-box !important; /* 패딩으로 인한 가로 폭 비대화 방지 */
-    border: 1px solid rgba(244, 63, 94, 0.6) !important; /* 로그아웃 버튼은 기능별 구분을 위해 붉은 형광 테두리 적용 */
+    box-sizing: border-box !important;
+    border: 1px solid rgba(244, 63, 94, 0.6) !important;
   }
 
   .btn-nav-logout:hover {
@@ -3852,17 +3898,20 @@ body.home-page {
     box-shadow: 0 0 8px rgba(244, 63, 94, 0.4) !important;
   }
 
-  /* 서랍용 로그인 유도 버튼 최적화 (가로 폭 똑같이 160px로 제한) */
+  /* 서랍용 로그인 유도 버튼 가로폭 100% 통일 */
   .btn-nav-login {
-    width: 160px !important; /* 로그인 유도 버튼 가로 폭도 똑같이 160px로 제한 */
-    max-width: 160px !important;
+    width: 100% !important;
+    max-width: 100% !important;
     margin: 0 auto !important;
     text-align: center;
-    padding: 0.6rem 1rem; /* 다른 버튼들과 상하 높이 통일 */
-    font-size: 0.9rem;
+    padding: 0.55rem 0.5rem;
+    font-size: 0.82rem;
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.25;
     border-radius: 10px;
     box-sizing: border-box !important;
-    border: 1px solid rgba(0, 243, 255, 0.8) !important; /* 로그인 유도 버튼에도 형광 시안 테두리 적용 */
+    border: 1px solid rgba(0, 243, 255, 0.8) !important;
   }
 
   .btn-nav-login:hover {
