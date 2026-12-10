@@ -23,6 +23,10 @@ import {
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
 import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_7";
 import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_7";
+import {
+  initAdminLiveStats,
+  updateLiveDashboardReservations
+} from "./admin-live-stats.js?v=261210_2";
 import { 
   collection, 
   query, 
@@ -258,6 +262,8 @@ function initPage() {
     });
 
     // 상단 4대 요약 통계 카드(전체 예약, 대기 중, 예약 확정, 예약 취소)를 전체 데이터 기준으로 고정 업데이트합니다.
+    // 상단 실시간 관제 대시보드의 오늘 신규 예약/대기 지표도 추가 DB 읽기 없이 즉시 동기화합니다.
+    updateLiveDashboardReservations(statsItems);
     updateStats(totalCount, pendingCount, confirmedCount, cancelledCount);
 
     // 선택언어별 예약수 타일 렌더링 (#admin-lang-stats, 클릭 시 해당 언어 예약만 필터링)
@@ -1010,6 +1016,9 @@ function initPage() {
       reservationList.innerHTML = `<tr><td colspan="19" class="table-loading">권한을 확인하는 중입니다...</td></tr>`;
       const permissions = await verifyAndApplyPermissions(user);
       if (permissions) {
+        // 관리자 권한 검증 완료 직후 상단 실시간 라이브 관제 대시보드(추천안 A) 초기화
+        initAdminLiveStats(permissions);
+
         // 인증 확인 후 문자 양식 로드 (인증 전 permission-denied 호출 방지)
         if (typeof loadSmsTemplatesFromStorage === "function" && permissions.hasSms) {
           loadSmsTemplatesFromStorage();

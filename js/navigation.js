@@ -2,6 +2,7 @@
  * 15개 국어 공통 기준 데이터는 lang-config.js에서 단일 관리하며 하위 호환을 위해 재export합니다.
  */
 import { LANG_LIST } from "./lang-config.js?v=261209_7";
+import { initPresenceTracker, syncPresenceMetaNow } from "./presence-tracker.js?v=261210_2";
 export { LANG_LIST };
 
 // 비모듈 일반 스크립트에서도 전역적으로 접근할 수 있도록 window 객체에 바인딩
@@ -70,6 +71,9 @@ window.changeGlobalLanguage = function (langCode) {
   if (langPanel) {
     langPanel.classList.remove("show", "active");
   }
+
+  // 실시간 접속자 세션의 현재 선택 언어 메타데이터 즉시 동기화
+  syncPresenceMetaNow();
 };
 
 /**
@@ -600,4 +604,7 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("hashchange", () => {
     updateActiveNavLinks();
   });
+
+  // 전 페이지 공통 실시간 방문자·접속자 추적기 초기화
+  initPresenceTracker();
 });
