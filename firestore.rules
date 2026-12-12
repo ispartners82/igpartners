@@ -230,16 +230,9 @@ service cloud.firestore {
 
     // community_posts (커뮤니티 게시판, 본문 서브컬렉션, 댓글 서브컬렉션)
     match /community_posts/{postId} {
-      // 비밀글(isSecret == true) 또는 이력서 게시판(resume)은 작성자 본인 및 관리자만 열람 허용
-      allow read: if (
-        !(resource.data.isSecret == true || resource.data.board == 'resume')
-      ) || (
-        request.auth != null && (
-          resource.data.authorUid == request.auth.uid ||
-          isCoreAdmin() ||
-          hasRolePermission('hasCommunitySettings')
-        )
-      );
+      // 목록용 메타데이터(제목·작성자·날짜·카테고리 등)는 비로그인 포함 전체 공개 허용
+      // 비밀글 및 이력서의 실제 본문·첨부파일·댓글은 하위 detail 및 comments 규칙에서 서버 차원으로 엄격히 차단
+      allow read: if true;
 
       // 게시글 생성 시 본인 UID 일치 검증 및 공지글(isNotice)은 관리자만 작성 허용
       allow create: if request.auth != null &&

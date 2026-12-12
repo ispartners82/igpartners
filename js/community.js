@@ -8,11 +8,12 @@ import { auth, db } from "./firebase-db.js?v=261209_7";
 import { escapeHtml, sanitizeUrl, sanitizeRichHtml, compressImageFile } from "./common-utils.js?v=261209_7";
 import { DEFAULT_AVAILABLE_ROLES } from "./lang-config.js?v=261209_7";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { collection, query, limit, orderBy, addDoc, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { collection, query, limit, orderBy, addDoc, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-// 중복 제출 방지 플래그
+// 중복 제출 방지 및 구형 비밀글 자동 이전 1회 실행 플래그
 let isSubmittingPost = false;
 let isSubmittingComment = false;
+let hasRunSecretMigration = false;
 
 // 기본 회원 등급 목록은 공통 설정 모듈(lang-config.js)에서 가져오고 Firestore roles 컬렉션과 동기화
 let availableRoles = DEFAULT_AVAILABLE_ROLES.map(r => ({ ...r }));
@@ -87,10 +88,12 @@ function saveCachedCommunityPosts(posts) {
       board: p.board || "notice",
       prefix: p.prefix || "일반",
       title: p.title || "제목 없음",
-      content: typeof p.content === "string" ? p.content.slice(0, 180) : "",
+      // 비밀글은 로컬 캐시에도 본문 요약을 저장하지 않음
+      content: p.isSecret ? "" : (typeof p.content === "string" ? p.content.slice(0, 180) : ""),
       authorUid: p.authorUid || "",
       rawIsSecret: p.rawIsSecret === true,
       isSecret: p.isSecret === true,
+      hasDetailSubdoc: p.hasDetailSubdoc === true,
       isNotice: p.isNotice === true,
       commentCount: typeof p.commentCount === "number" ? p.commentCount : 0,
       photoCount: Array.isArray(p.photos) && p.photos.length > 0 ? p.photos.length : (p.photoCount || 0),
@@ -620,6 +623,13 @@ function initCommunityPage() {
       updateWriteButtonVisibility();
       renderWriteBoardSelect();
 
+      // 초기 로드에서 게시글이 비어 있었다면 인증 확정 시점에 재조회하고, 관리자인 경우 구형 비밀글 본문 분리 이전 실행
+      if (!window.rawFirestorePosts || window.rawFirestorePosts.length === 0) {
+        fetchCommunityPosts();
+      } else {
+        migrateLegacySecretPostsIfNeeded(window.rawFirestorePosts);
+      }
+
       // 로그인 상태에서는 Firestore roles 컬렉션의 최신 등급명을 동기화해 게시판 및 댓글 작성자 등급 표시에 반영
       loadAvailableRoles().then(() => {
         if (window.combinedPosts && window.combinedPosts.length > 0) {
@@ -756,12 +766,14 @@ async function fetchCommunityPosts() {
           authorUid: data.authorUid || "",
           rawIsSecret: data.isSecret === true,
           isSecret: isSecretPost,
+          hasDetailSubdoc: data.hasDetailSubdoc === true,
           isNotice: data.isNotice === true,
           commentCount: typeof data.commentCount === "number" ? data.commentCount : parseInt(data.commentCount || "0", 10),
           photos: safePhotos,
           files: safeFiles,
-          photoCount: safePhotos.length,
-          fileCount: safeFiles.length,
+          // 루트 문서에 분리 저장된 카운터(photoCount/fileCount)가 있으면 우선 반영하여 첨부 배지 정확도 유지
+          photoCount: typeof data.photoCount === "number" ? data.photoCount : safePhotos.length,
+          fileCount: typeof data.fileCount === "number" ? data.fileCount : safeFiles.length,
           isNew: isWithinOneWeek,
           authorName: data.authorName || "회원",
           savedAuthorRole: savedAuthorRole,
@@ -820,6 +832,86 @@ async function fetchCommunityPosts() {
       renderCommunityTable();
     }
   }).catch(() => {});
+
+  // 관리자가 접속한 경우 루트 문서에 본문·첨부파일이 남아 있는 구형 비밀글/이력서를 detail/body로 1회 안전 이전
+  migrateLegacySecretPostsIfNeeded(fetched);
+}
+
+/**
+ * 루트 문서(community_posts)에 본문이나 첨부파일이 직접 저장된 구형 비밀글/이력서를
+ * 서버 보안 규칙으로 보호되는 detail/body 서브컬렉션으로 1회 안전하게 분리 이전하는 함수
+ * - 반드시 detail/body 저장 성공이 확인된 후에만 루트 문서의 민감 필드를 정리하여 데이터 유실을 방지합니다.
+ * @param {Array<Object>} posts - Firestore에서 조회한 최신 게시글 배열
+ */
+async function migrateLegacySecretPostsIfNeeded(posts) {
+  if (hasRunSecretMigration || !Array.isArray(posts) || posts.length === 0) return;
+  if (!auth.currentUser) return;
+
+  const currentRole = String(window.currentUserRole || "").trim().toLowerCase();
+  const canMigrate = ADMIN_ROLE_KEYS.includes(currentRole) || window.canCommunitySetting === true;
+  if (!canMigrate) return;
+
+  // 비밀글/이력서 중 아직 서브컬렉션 분리가 안 되었거나 루트 문서에 본문·첨부가 남아 있는 문서만 선별
+  const legacyTargets = posts.filter((p) => {
+    if (!p || !p.id || p.id.startsWith("local-") || p.isCacheOnly) return false;
+    if (!p.isSecret) return false;
+    const hasRootBody = Boolean(
+      (typeof p.content === "string" && p.content.trim() !== "") ||
+      (typeof p.contentHtml === "string" && p.contentHtml.trim() !== "") ||
+      (Array.isArray(p.photos) && p.photos.length > 0) ||
+      (Array.isArray(p.files) && p.files.length > 0)
+    );
+    return !p.hasDetailSubdoc || hasRootBody;
+  });
+
+  if (legacyTargets.length === 0) {
+    hasRunSecretMigration = true;
+    return;
+  }
+
+  hasRunSecretMigration = true;
+  let migratedCount = 0;
+
+  for (const post of legacyTargets) {
+    try {
+      const detailRef = doc(db, "community_posts", post.id, "detail", "body");
+      const existingDetail = await getDoc(detailRef);
+
+      // 1단계: detail/body가 아직 없으면 루트 문서의 원본 본문·사진·첨부파일을 먼저 안전하게 백업 저장
+      if (!existingDetail.exists()) {
+        await setDoc(detailRef, {
+          content: post.content || "",
+          contentHtml: post.contentHtml || "",
+          tags: post.tags || "",
+          photos: Array.isArray(post.photos) ? post.photos : [],
+          files: Array.isArray(post.files) ? post.files : [],
+          migratedAt: serverTimestamp()
+        });
+      }
+
+      // 2단계: detail/body 존재가 보장된 후에만 루트 문서의 민감 본문 및 첨부 필드를 제거
+      await updateDoc(doc(db, "community_posts", post.id), {
+        content: "",
+        contentHtml: deleteField(),
+        photos: deleteField(),
+        files: deleteField(),
+        isSecret: true,
+        hasDetailSubdoc: true,
+        photoCount: post.photoCount || (Array.isArray(post.photos) ? post.photos.length : 0),
+        fileCount: post.fileCount || (Array.isArray(post.files) ? post.files.length : 0)
+      });
+
+      post.hasDetailSubdoc = true;
+      post.rawIsSecret = true;
+      migratedCount += 1;
+    } catch (e) {
+      console.warn("[Community] 구형 비밀글 본문 분리 이전 건너뜀:", post.id, e);
+    }
+  }
+
+  if (migratedCount > 0) {
+    console.info(`[Community] 구형 비밀글/이력서 ${migratedCount}건의 본문·첨부파일을 보호 서브컬렉션(detail/body)으로 안전 이전했습니다.`);
+  }
 }
 
 window.fetchCommunityPosts = fetchCommunityPosts;
@@ -851,9 +943,10 @@ function renderCommunityTable() {
     if (keywordFilter) {
       const titleMatch = post.title.toLowerCase().includes(keywordFilter);
       const authorMatch = resolvePostAuthorDisplay(post).displayName.toLowerCase().includes(keywordFilter);
-      const contentMatch = (post.content || "").toLowerCase().includes(keywordFilter);
+      // 비밀글은 본문 검색 노출을 차단하여 타인의 비밀글 내용이 검색어로 추론되지 않도록 보호
+      const contentMatch = post.isSecret ? false : (post.content || "").toLowerCase().includes(keywordFilter);
       const commentAuthors = Array.isArray(post.commentAuthors) ? post.commentAuthors.join(" ").toLowerCase() : "";
-      const commentMatch = commentAuthors.includes(keywordFilter);
+      const commentMatch = post.isSecret ? false : commentAuthors.includes(keywordFilter);
       if (targetFilter === "title" && !titleMatch) return false;
       if (targetFilter === "author" && !authorMatch) return false;
       if (targetFilter === "comment" && !commentMatch && !authorMatch) return false;
@@ -2244,7 +2337,9 @@ async function submitNewPost() {
 
   const authorUid = currentUser.uid;
   const authorRole = (window.currentUserRole || "user").toLowerCase();
-  const isSecret = board === "resume";
+  // 이력서 게시판(resume) 또는 열람 권한이 '비밀글/관리자 전용(admin)'인 카테고리는 모두 비밀글로 강제 지정
+  const selectedCatMeta = currentCategories.find((c) => c.id === board);
+  const isSecret = board === "resume" || (selectedCatMeta ? selectedCatMeta.readPermission === "admin" : false);
 
   if (authorUid) {
     authorProfileRoleCache.set(authorUid, authorRole);
@@ -2258,8 +2353,8 @@ async function submitNewPost() {
     return false;
   }
 
-  // 루트 목록 문서는 경량 메타데이터만 저장하여 목록 조회 시 대역폭을 획기적으로 절감
-  const summaryContent = content.slice(0, 300);
+  // 루트 목록 문서는 경량 메타데이터만 저장하며, 비밀글/이력서는 본문 요약도 비워 보호 서브컬렉션(detail/body)에만 보관
+  const summaryContent = isSecret ? "" : content.slice(0, 300);
   const photoCount = (window.attachedPhotos || []).length;
   const fileCount = files.length;
 
@@ -2267,15 +2362,18 @@ async function submitNewPost() {
   try {
     if (window.editingPostId && !window.editingPostId.startsWith("local-")) {
       const targetPostId = window.editingPostId;
-      // 관리자가 타인 글을 수정할 때 원작성자의 authorRole을 덮어쓰지 않도록 제외
+      // 관리자가 타인 글을 수정할 때 원작성자의 authorRole을 덮어쓰지 않도록 제외하고, 구형 루트 본문·첨부 필드는 정리
       await Promise.all([
         updateDoc(doc(db, "community_posts", targetPostId), {
           board,
           prefix,
           title,
           content: summaryContent,
+          contentHtml: deleteField(),
+          photos: deleteField(),
+          files: deleteField(),
           isSecret,
-          tags,
+          tags: isSecret ? "" : tags,
           photoCount,
           fileCount,
           hasDetailSubdoc: true,
@@ -2294,7 +2392,7 @@ async function submitNewPost() {
         content: summaryContent,
         isSecret,
         authorUid,
-        tags,
+        tags: isSecret ? "" : tags,
         authorName,
         authorRole,
         commentCount: 0,
