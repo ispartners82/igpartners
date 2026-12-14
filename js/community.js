@@ -309,14 +309,55 @@ async function syncPostAuthorsRoles(posts) {
   return hasRoleChanged;
 }
 
-// 기본 6대 커뮤니티 카테고리 정의 - readPermission(열람 권한), writeRoles(글쓰기 허용 등급 배열), description(주의 및 설명)
+// 카테고리 아이콘 기본 SVG 폴백 경로 (community.html 인라인 레지스트리가 없을 때를 대비한 안전 폴백)
+const FALLBACK_SVG_ICON_PATHS = {
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  stethoscope: '<path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  passport: '<rect width="18" height="14" x="3" y="5" rx="2"/><circle cx="9" cy="12" r="2"/><path d="M14 10h4"/><path d="M14 14h4"/>',
+  briefcase: '<rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  "file-text": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  hospital: '<path d="M12 6v4"/><path d="M14 14h-4"/><path d="M14 18h-4"/><path d="M14 8h-4"/><path d="M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/><path d="M18 22V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v18"/>'
+};
+
+/**
+ * 카테고리 아이콘 값(신규 SVG 키 또는 기존 Firestore 이모지)을 표준 SVG 키로 정규화하는 헬퍼
+ * @param {string} rawIcon - 저장된 아이콘 키 또는 레거시 이모지 문자열
+ * @returns {string} 표준 SVG 아이콘 키
+ */
+function resolveCategoryIconKey(rawIcon) {
+  if (typeof window.resolveCategoryIconKey === "function") {
+    return window.resolveCategoryIconKey(rawIcon);
+  }
+  const key = String(rawIcon || "").trim();
+  return FALLBACK_SVG_ICON_PATHS[key] ? key : "folder";
+}
+
+/**
+ * 카테고리 아이콘을 통일된 선형 SVG 마크업 문자열로 렌더링하는 헬퍼
+ * @param {string} rawIcon - 아이콘 키 또는 기존 이모지
+ * @param {string} extraClass - 추가할 CSS 클래스명
+ * @returns {string} 안전한 SVG HTML 문자열
+ */
+function renderCategoryIconSvg(rawIcon, extraClass = "") {
+  if (typeof window.renderCategoryIconSvg === "function") {
+    return window.renderCategoryIconSvg(rawIcon, extraClass);
+  }
+  const resolved = resolveCategoryIconKey(rawIcon);
+  const cls = extraClass ? `cat-svg-icon ${extraClass}` : "cat-svg-icon";
+  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${FALLBACK_SVG_ICON_PATHS[resolved] || FALLBACK_SVG_ICON_PATHS.folder}</svg>`;
+}
+
+// 기본 6대 커뮤니티 카테고리 정의 - 선형 SVG 아이콘 키, readPermission(열람 권한), writeRoles(글쓰기 허용 등급 배열), description(안내 문구)
 const DEFAULT_CATEGORIES = [
-  { id: "notice", name: "공지사항", icon: "📢", description: "", isPublic: true, readPermission: "all", writeRoles: [...ADMIN_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
-  { id: "clinic", name: "병원정보", icon: "🏥", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
-  { id: "insurance", name: "보험정보", icon: "🛡️", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
-  { id: "visa", name: "비자정보", icon: "🛂", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
-  { id: "job", name: "구인구직", icon: "💼", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
-  { id: "resume", name: "이력서업로드", icon: "📄", description: "", isPublic: true, readPermission: "admin", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" }
+  { id: "notice", name: "공지사항", icon: "megaphone", description: "", isPublic: true, readPermission: "all", writeRoles: [...ADMIN_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
+  { id: "clinic", name: "병원정보", icon: "hospital", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
+  { id: "insurance", name: "보험정보", icon: "shield", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
+  { id: "visa", name: "비자정보", icon: "passport", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
+  { id: "job", name: "구인구직", icon: "briefcase", description: "", isPublic: true, readPermission: "all", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" },
+  { id: "resume", name: "이력서업로드", icon: "file-text", description: "", isPublic: true, readPermission: "admin", writeRoles: [...ALL_ROLE_KEYS], showCount: true, viewType: "list", isDefault: false, type: "category" }
 ];
 
 // SWR 로컬 스토리지 캐시 우선 로드 - 초기 렌더링 딜레이 및 깜빡임 완전 차단
@@ -331,6 +372,7 @@ let currentCategories = (function () {
   return [...DEFAULT_CATEGORIES];
 })();
 let editingCategories = [];
+let initialCategoriesSnapshot = "";
 let selectedCatIndex = 0;
 window.canCommunitySetting = false;
 
@@ -988,8 +1030,38 @@ function renderCommunityTable() {
   // 최신 작성일자순 정렬
   normalPosts.sort((a, b) => b.timestampMs - a.timestampMs);
 
-  const totalCount = normalPosts.length;
-  if (totalCountEl) totalCountEl.textContent = `${totalCount.toLocaleString()}개의 글`;
+  // 좌측 사이드바 전체글보기(count-all)와 우측 헤더(total-count-display) 간 수치 불일치를 없애기 위한 통합 카운트 표기
+  const isFiltered = Boolean(keywordFilter) || periodFilter !== "all";
+  if (totalCountEl) {
+    if (currentBoard === "all") {
+      const allMatchedCount = searchFiltered.length;
+      const allNoticeCount = searchFiltered.filter(p => checkIsNotice(p)).length;
+      if (isFiltered) {
+        totalCountEl.textContent = hideNotice
+          ? `검색 결과 ${normalPosts.length.toLocaleString()}개의 글 (공지 숨김)`
+          : `검색 결과 ${allMatchedCount.toLocaleString()}개의 글`;
+      } else if (hideNotice) {
+        totalCountEl.textContent = `일반 ${normalPosts.length.toLocaleString()}개의 글 (공지 숨김)`;
+      } else if (allNoticeCount > 0) {
+        totalCountEl.textContent = `전체 ${allMatchedCount.toLocaleString()}개의 글 (공지 ${allNoticeCount.toLocaleString()})`;
+      } else {
+        totalCountEl.textContent = `전체 ${allMatchedCount.toLocaleString()}개의 글`;
+      }
+    } else if (currentBoard === "notice") {
+      totalCountEl.textContent = isFiltered
+        ? `검색 결과 ${normalPosts.length.toLocaleString()}개의 글`
+        : `${normalPosts.length.toLocaleString()}개의 글`;
+    } else {
+      const boardNoticeCount = normalPosts.filter(p => checkIsNotice(p)).length;
+      if (isFiltered) {
+        totalCountEl.textContent = `검색 결과 ${normalPosts.length.toLocaleString()}개의 글`;
+      } else if (hideNotice && boardNoticeCount > 0) {
+        totalCountEl.textContent = `${normalPosts.length.toLocaleString()}개의 글 (상단 공지 숨김)`;
+      } else {
+        totalCountEl.textContent = `${normalPosts.length.toLocaleString()}개의 글`;
+      }
+    }
+  }
 
   if (pinnedNotices.length === 0 && normalPosts.length === 0) {
     tbody.innerHTML = `
@@ -1028,30 +1100,37 @@ function renderCommunityTable() {
       badgeHtml = `<span class="badge-general">${escapeHtml(post.prefix)}</span>`;
     }
 
-    let mediaBadges = "";
+    // 첨부 이미지·파일 및 댓글 수는 고채도 컬러 배지 대신 무채색 아이콘 + 숫자로 통합하여 시각적 피로 완화
     const photoCount = Array.isArray(post.photos) && post.photos.length > 0 ? post.photos.length : (post.photoCount || 0);
     const fileCount = Array.isArray(post.files) && post.files.length > 0 ? post.files.length : (post.fileCount || 0);
+    const metaParts = [];
     if (photoCount > 0) {
-      mediaBadges += `<span class="badge-general" style="background: rgba(0, 243, 255, 0.15); color: #00f3ff; font-size: 0.75rem; margin-left: 0.35rem;"><i class="fa-regular fa-image"></i> ${photoCount}</span>`;
+      metaParts.push(`<span class="cafe-meta-chip" title="이미지 ${photoCount}개"><i class="fa-regular fa-image" aria-hidden="true"></i> ${photoCount}</span>`);
     }
     if (fileCount > 0) {
-      mediaBadges += `<span class="badge-general" style="background: rgba(192, 132, 252, 0.15); color: #c084fc; font-size: 0.75rem; margin-left: 0.35rem;"><i class="fa-solid fa-paperclip"></i> ${fileCount}</span>`;
+      metaParts.push(`<span class="cafe-meta-chip" title="첨부파일 ${fileCount}개"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> ${fileCount}</span>`);
     }
+    if (post.commentCount > 0) {
+      metaParts.push(`<span class="cafe-meta-chip" title="댓글 ${post.commentCount}개"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i> ${post.commentCount}</span>`);
+    }
+    const inlineMetaHtml = metaParts.length > 0
+      ? `<span class="cafe-post-meta-inline">${metaParts.join('<span class="cafe-meta-sep" aria-hidden="true">·</span>')}</span>`
+      : "";
 
+    // 상태 배지(비밀글·회원전용)만 은은한 컬러 필로 정돈하여 제목 가독성 확보
     let secretBadge = "";
     const postCatConfig = currentCategories.find(c => c.id === post.board);
     const postCatPerm = postCatConfig ? (postCatConfig.readPermission || "all") : (post.board === "resume" ? "admin" : "all");
     const isExplicitSecret = post.rawIsSecret === true;
     if (isExplicitSecret || postCatPerm === "admin") {
-      secretBadge = `<span style="color: #f59e0b; font-size: 0.8rem; margin-right: 0.3rem;"><i class="fa-solid fa-lock"></i> 비밀글</span>`;
+      secretBadge = `<span class="badge-secret"><i class="fa-solid fa-lock" aria-hidden="true"></i> 비밀글</span>`;
     } else if (postCatPerm === "member") {
-      secretBadge = `<span style="color: #a5b4fc; font-size: 0.8rem; margin-right: 0.3rem;"><i class="fa-solid fa-user-group"></i> 회원전용</span>`;
+      secretBadge = `<span class="badge-member"><i class="fa-solid fa-user-group" aria-hidden="true"></i> 회원전용</span>`;
     }
 
-    const commentHtml = post.commentCount > 0 ? `<span class="cafe-comment-cnt">[${post.commentCount}]</span>` : "";
     // 게시글 작성일로부터 일주일(7일) 이내인 경우에만 제목 뒤에 새 글(N) 배지 표시
     const isRecentPost = post.isNew && post.timestampMs > 0 && (Date.now() - post.timestampMs) <= (7 * 24 * 60 * 60 * 1000);
-    const newHtml = isRecentPost ? `<span class="cafe-new-icon">N</span>` : "";
+    const newHtml = isRecentPost ? `<span class="cafe-new-icon" title="최근 7일 내 새 글">N</span>` : "";
 
     // 공지글 및 마지막 공지글 구분 클래스 조합
     const rowClasses = [
@@ -1078,8 +1157,7 @@ function renderCommunityTable() {
             <a href="#" class="cafe-post-link" onclick="window.showCafeDetailSection(${globalIdx}); return false;">
               ${escapeHtml(post.title)}
             </a>
-            ${mediaBadges}
-            ${commentHtml}
+            ${inlineMetaHtml}
             ${newHtml}
           </div>
           
@@ -1311,8 +1389,8 @@ async function showCafeDetailSection(postIndex) {
     }
   }
 
-  // 동적 카테고리 설정에 기반한 게시판 라벨 매핑
-  const boardLabel = getBoardLabel(post.board);
+  // 동적 카테고리 설정에 기반한 게시판 선형 SVG + 라벨 HTML 생성
+  const boardLabelHtml = getBoardLabelHtml(post.board);
 
   let authorActionsHtml = "";
   if (isAuthor || isAllowedAdmin) {
@@ -1398,8 +1476,8 @@ async function showCafeDetailSection(postIndex) {
   postDetailSection.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(0, 243, 255, 0.2); padding-bottom: 0.85rem; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
       <div style="display: flex; align-items: center; gap: 0.65rem;">
-        <span style="background: linear-gradient(135deg, rgba(0,243,255,0.2), rgba(0,102,255,0.2)); border: 1px solid rgba(0,243,255,0.4); color: #00f3ff; font-size: 0.82rem; font-weight: 700; padding: 0.3rem 0.75rem; border-radius: 20px;">
-          ${escapeHtml(boardLabel)}
+        <span style="display: inline-flex; align-items: center; gap: 0.4rem; background: linear-gradient(135deg, rgba(0,243,255,0.2), rgba(0,102,255,0.2)); border: 1px solid rgba(0,243,255,0.4); color: #00f3ff; font-size: 0.82rem; font-weight: 700; padding: 0.3rem 0.75rem; border-radius: 20px;">
+          ${boardLabelHtml}
         </span>
         <span style="color: #f59e0b; font-size: 0.82rem; font-weight: 700; background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3); padding: 0.25rem 0.65rem; border-radius: 6px;">
           ${escapeHtml(post.prefix || "일반")}
@@ -2453,35 +2531,88 @@ function initEventHandlers() {
   const selectTarget = document.getElementById("search-target");
   const inputKeyword = document.getElementById("search-keyword");
   const btnSearch = document.getElementById("btn-cafe-search");
+  const headerSearchInput = document.getElementById("header-search-keyword");
+  const headerSearchClearBtn = document.getElementById("btn-header-search-clear");
 
-  const runSearch = () => {
+  // 상단 빠른 검색창 지우기(×) 버튼 노출 상태 동기화 헬퍼
+  const syncHeaderSearchClearBtn = (rawVal) => {
+    if (headerSearchClearBtn) {
+      headerSearchClearBtn.style.display = String(rawVal || "").trim().length > 0 ? "inline-flex" : "none";
+    }
+  };
+
+  const runSearch = (overrideRawKeyword = null) => {
     if (selectPeriod) periodFilter = selectPeriod.value;
     if (selectTarget) targetFilter = selectTarget.value;
-    if (inputKeyword) keywordFilter = inputKeyword.value.trim().toLowerCase();
+    const rawValue = overrideRawKeyword !== null
+      ? overrideRawKeyword
+      : (inputKeyword ? inputKeyword.value : (headerSearchInput ? headerSearchInput.value : ""));
+    keywordFilter = String(rawValue || "").trim().toLowerCase();
+    syncHeaderSearchClearBtn(rawValue);
     currentPage = 1;
     renderCommunityTable();
   };
 
-  // 5단계 최적화 - 검색어 타이핑 시 150ms 디바운스를 적용하여 엔터 없이도 0ms 즉시 실시간 인메모리 필터링
+  // 검색어 타이핑 시 150ms 디바운스를 적용하여 엔터 없이도 즉시 실시간 인메모리 필터링 수행
   let searchDebounceTimer = null;
-  const debouncedSearch = () => {
+  const debouncedSearch = (rawValue) => {
     clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(runSearch, 150);
+    searchDebounceTimer = setTimeout(() => runSearch(rawValue), 150);
   };
 
-  if (btnSearch) btnSearch.addEventListener("click", runSearch);
+  if (btnSearch) btnSearch.addEventListener("click", () => runSearch());
   if (inputKeyword) {
-    inputKeyword.addEventListener("input", debouncedSearch);
+    inputKeyword.addEventListener("input", () => {
+      // 하단 상세 검색창 입력값을 상단 인라인 검색창과 양방향 동기화
+      if (headerSearchInput && headerSearchInput.value !== inputKeyword.value) {
+        headerSearchInput.value = inputKeyword.value;
+      }
+      syncHeaderSearchClearBtn(inputKeyword.value);
+      debouncedSearch(inputKeyword.value);
+    });
     inputKeyword.addEventListener("keypress", (e) => {
       if (e.key === "Enter") {
         clearTimeout(searchDebounceTimer);
-        runSearch();
+        runSearch(inputKeyword.value);
       }
     });
   }
+  if (headerSearchInput) {
+    headerSearchInput.addEventListener("input", () => {
+      // 상단 빠른 검색창 입력값을 하단 검색창과 동기화하고 실시간 필터링 실행
+      if (inputKeyword && inputKeyword.value !== headerSearchInput.value) {
+        inputKeyword.value = headerSearchInput.value;
+      }
+      syncHeaderSearchClearBtn(headerSearchInput.value);
+      debouncedSearch(headerSearchInput.value);
+    });
+    headerSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(searchDebounceTimer);
+        runSearch(headerSearchInput.value);
+      } else if (e.key === "Escape") {
+        headerSearchInput.value = "";
+        if (inputKeyword) inputKeyword.value = "";
+        clearTimeout(searchDebounceTimer);
+        runSearch("");
+      }
+    });
+  }
+  if (headerSearchClearBtn) {
+    headerSearchClearBtn.addEventListener("click", () => {
+      if (headerSearchInput) {
+        headerSearchInput.value = "";
+        headerSearchInput.focus();
+      }
+      if (inputKeyword) inputKeyword.value = "";
+      clearTimeout(searchDebounceTimer);
+      runSearch("");
+    });
+  }
   // 기간 및 대상 필터 변경 시 별도 검색 버튼 클릭 없이 즉시 실시간 반영
-  if (selectPeriod) selectPeriod.addEventListener("change", runSearch);
-  if (selectTarget) selectTarget.addEventListener("change", runSearch);
+  if (selectPeriod) selectPeriod.addEventListener("change", () => runSearch());
+  if (selectTarget) selectTarget.addEventListener("change", () => runSearch());
 
   const contentEditor = document.getElementById("write-content-editor");
   if (contentEditor) {
@@ -2811,7 +2942,7 @@ function renderSidebarMenu() {
 
   let html = `
     <li class="cafe-menu-item ${currentBoard === 'all' ? 'active' : ''}" data-board="all">
-      <span>📋 전체글보기</span>
+      <span class="cafe-menu-label">${renderCategoryIconSvg("layers")}<span class="cafe-menu-text">전체글보기</span></span>
       <span class="cafe-menu-count" id="count-all">0</span>
     </li>
   `;
@@ -2826,14 +2957,14 @@ function renderSidebarMenu() {
       return;
     }
     const safeCatId = escapeHtml(cat.id);
-    const safeCatIcon = escapeHtml(cat.icon || "📁");
+    const catIconSvg = renderCategoryIconSvg(cat.icon || "folder");
     const countDisplay = cat.showCount !== false ? `<span class="cafe-menu-count" id="count-${safeCatId}">0</span>` : "";
     const isActive = currentBoard === cat.id ? "active" : "";
     const privateBadge = !cat.isPublic ? `<span class="cat-item-private-badge">비공개</span>` : "";
 
     html += `
       <li class="cafe-menu-item ${isActive}" data-board="${safeCatId}">
-        <span>${safeCatIcon} ${escapeHtml(cat.name)}${privateBadge}</span>
+        <span class="cafe-menu-label">${catIconSvg}<span class="cafe-menu-text">${escapeHtml(cat.name)}</span>${privateBadge}</span>
         ${countDisplay}
       </li>
     `;
@@ -2881,7 +3012,7 @@ function renderWriteBoardSelect() {
       return;
     }
 
-    html += `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.icon || "📁")} ${escapeHtml(cat.name)}</option>`;
+    html += `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.name)}</option>`;
   });
 
   selectEl.innerHTML = html;
@@ -2894,22 +3025,38 @@ function renderWriteBoardSelect() {
 }
 
 /**
- * 카테고리 ID로부터 라벨 문자열 조회 함수
+ * 카테고리 ID로부터 순수 텍스트 라벨을 조회하는 함수
  */
 function getBoardLabel(boardId) {
   if (boardId === "all") return "전체글보기";
   const cat = currentCategories.find(c => c.id === boardId);
-  if (cat) return `${cat.icon || '📁'} ${cat.name}`;
-  return "📋 커뮤니티";
+  if (cat) return cat.name || "커뮤니티";
+  return "커뮤니티";
 }
 
 /**
- * 상단 게시판 제목 및 카테고리 주의·설명 헤더 업데이트 함수
+ * 카테고리 ID로부터 선형 SVG 아이콘과 안전한 텍스트가 결합된 HTML 라벨을 반환하는 함수
+ * @param {string} boardId - 카테고리 ID
+ * @returns {string} SVG 아이콘 + 카테고리명 HTML 문자열
+ */
+function getBoardLabelHtml(boardId) {
+  if (boardId === "all") {
+    return `${renderCategoryIconSvg("layers")}<span>전체글보기</span>`;
+  }
+  const cat = currentCategories.find(c => c.id === boardId);
+  if (cat) {
+    return `${renderCategoryIconSvg(cat.icon || "folder")}<span>${escapeHtml(cat.name || "")}</span>`;
+  }
+  return `${renderCategoryIconSvg("layers")}<span>커뮤니티</span>`;
+}
+
+/**
+ * 상단 게시판 제목 및 카테고리 안내 문구 헤더 업데이트 함수
  */
 function updateBoardTitleDisplay() {
   const titleEl = document.getElementById("board-title-display");
   if (titleEl) {
-    titleEl.textContent = getBoardLabel(currentBoard);
+    titleEl.innerHTML = getBoardLabelHtml(currentBoard);
   }
 
   // 게시판 제목 바로 아래 카테고리 주의 및 설명 문구 갱신
@@ -2960,17 +3107,63 @@ function updateCategoryCounts() {
   });
 
   const totalDisplay = document.getElementById("total-count-display");
-  if (totalDisplay) {
+  if (totalDisplay && !keywordFilter && periodFilter === "all") {
+    const checkNoticeFn = (p) => p.board === "notice" || p.isNotice === true || p.prefix === "공지" || p.prefix === "필독";
     if (currentBoard === "all") {
-      totalDisplay.textContent = `${allPosts.length}개의 글`;
+      const noticeCnt = allPosts.filter(checkNoticeFn).length;
+      if (hideNotice) {
+        const normalCnt = allPosts.filter(p => p.board !== "notice").length;
+        totalDisplay.textContent = `일반 ${normalCnt.toLocaleString()}개의 글 (공지 숨김)`;
+      } else if (noticeCnt > 0) {
+        totalDisplay.textContent = `전체 ${allPosts.length.toLocaleString()}개의 글 (공지 ${noticeCnt.toLocaleString()})`;
+      } else {
+        totalDisplay.textContent = `전체 ${allPosts.length.toLocaleString()}개의 글`;
+      }
     } else if (currentBoard === "notice") {
-      const filtered = allPosts.filter(p => p.board === "notice" || p.isNotice === true || p.prefix === "공지" || p.prefix === "필독");
-      totalDisplay.textContent = `${filtered.length}개의 글`;
+      const filtered = allPosts.filter(checkNoticeFn);
+      totalDisplay.textContent = `${filtered.length.toLocaleString()}개의 글`;
     } else {
       const filtered = allPosts.filter(p => p.board === currentBoard);
-      totalDisplay.textContent = `${filtered.length}개의 글`;
+      totalDisplay.textContent = `${filtered.length.toLocaleString()}개의 글`;
     }
   }
+}
+
+/**
+ * 카테고리 관리 에디터의 변경사항 여부를 초기 스냅샷과 비교해 상·하단 '변경사항 저장' 버튼 활성 상태를 동기화
+ */
+function updateCategorySaveButtonState() {
+  const hasChanges = JSON.stringify(editingCategories) !== initialCategoriesSnapshot;
+  const topBtn = document.getElementById("btn-save-cat-manage-top");
+  const bottomBtn = document.getElementById("btn-save-cat-manage-bottom");
+  [topBtn, bottomBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.disabled = !hasChanges;
+    btn.title = hasChanges ? "수정된 카테고리 설정을 저장합니다." : "변경된 내용이 없습니다.";
+  });
+}
+
+/**
+ * 글 열람 권한 선택형 라디오 카드의 선택 하이라이트 클래스(.is-selected)를 현재 체크된 라디오 상태와 동기화
+ */
+function syncReadPermissionCardSelection() {
+  const cardGroup = document.getElementById("cat-read-perm-card-group");
+  if (!cardGroup) return;
+  cardGroup.querySelectorAll(".cat-perm-card").forEach((card) => {
+    const radio = card.querySelector('input[type="radio"]');
+    card.classList.toggle("is-selected", Boolean(radio && radio.checked));
+  });
+}
+
+/**
+ * 아이콘 피커 드롭다운 내에서 현재 선택된 아이콘 버튼에 활성 상태(.active)를 표시하는 헬퍼
+ * @param {string} rawIcon - 현재 카테고리의 아이콘 키 또는 레거시 이모지
+ */
+function syncIconPickerActiveState(rawIcon) {
+  const activeKey = resolveCategoryIconKey(rawIcon);
+  document.querySelectorAll("#cat-icon-picker-dropdown .icon-opt").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.iconKey === activeKey);
+  });
 }
 
 /**
@@ -2980,6 +3173,8 @@ async function initCategoryManageEditor() {
   // 에디터 오픈 시 최신 회원 등급 목록 먼저 백그라운드 동기화
   await loadAvailableRoles();
   editingCategories = JSON.parse(JSON.stringify(currentCategories));
+  // 초기 스냅샷 저장 (실제 변경사항이 발생했을 때만 '변경사항 저장' 버튼 활성화)
+  initialCategoriesSnapshot = JSON.stringify(editingCategories);
   if (editingCategories.length > 0) {
     selectedCatIndex = 0;
   } else {
@@ -2987,6 +3182,7 @@ async function initCategoryManageEditor() {
   }
   renderCategoryEditorList();
   bindCategoryDetailForm();
+  updateCategorySaveButtonState();
 }
 window.initCategoryManageEditor = initCategoryManageEditor;
 
@@ -3053,7 +3249,7 @@ function renderCategoryEditorList() {
       li.innerHTML = `
         <div class="cat-item-left">
           <i class="fa-solid fa-grip-vertical cat-drag-handle" title="드래그하여 순서 이동"></i>
-          <span class="cat-item-icon">${escapeHtml(cat.icon || "📁")}</span>
+          <span class="cat-item-icon">${renderCategoryIconSvg(cat.icon || "folder")}</span>
           <span class="cat-item-name">${escapeHtml(cat.name)}</span>
           ${permBadge}
           ${writePermBadge}
@@ -3106,6 +3302,7 @@ function handleCatDrop(e) {
     selectedCatIndex = targetIndex;
     renderCategoryEditorList();
     bindCategoryDetailForm();
+    updateCategorySaveButtonState();
   }
 }
 function handleCatDragEnd() {
@@ -3169,7 +3366,10 @@ function bindCategoryDetailForm() {
 
   if (nameInput) nameInput.value = cat.name || "";
   if (descInput) descInput.value = cat.description || "";
-  if (iconPreview) iconPreview.textContent = cat.icon || "📢";
+  if (iconPreview) {
+    iconPreview.innerHTML = renderCategoryIconSvg(cat.icon || "megaphone");
+    syncIconPickerActiveState(cat.icon || "megaphone");
+  }
   if (showCountChk) showCountChk.checked = cat.showCount !== false;
   if (isDefaultChk) isDefaultChk.checked = cat.isDefault === true;
 
@@ -3179,11 +3379,12 @@ function bindCategoryDetailForm() {
     if (publicNo) publicNo.checked = true;
   }
 
-  // 글 열람 권한 라디오 선택 바인딩
+  // 글 열람 권한 라디오 카드 선택 상태 바인딩 및 시각 하이라이트 동기화
   const rp = cat.readPermission || (cat.id === "resume" ? "admin" : "all");
   if (rp === "admin" && readPermAdmin) readPermAdmin.checked = true;
   else if (rp === "member" && readPermMember) readPermMember.checked = true;
   else if (readPermAll) readPermAll.checked = true;
+  syncReadPermissionCardSelection();
 
   // 글쓰기 권한 등급 다중 선택 체크박스 그리드 동적 바인딩
   const writeRolesContainer = document.getElementById("cat-write-roles-container");
@@ -3233,10 +3434,11 @@ window.handleWriteRoleCheckboxChange = function(chkEl) {
   }
 
   renderCategoryEditorList();
+  updateCategorySaveButtonState();
 };
 
 /**
- * 글쓰기 권한 전체 선택 / 전체 해제 일괄 토글 함수]
+ * 글쓰기 권한 전체 선택 / 전체 해제 일괄 토글 함수
  */
 window.toggleAllWriteRoles = function(isCheckAll) {
   if (selectedCatIndex < 0 || selectedCatIndex >= editingCategories.length) return;
@@ -3258,6 +3460,7 @@ window.toggleAllWriteRoles = function(isCheckAll) {
   }
 
   renderCategoryEditorList();
+  updateCategorySaveButtonState();
 };
 
 window.handleCatNameInput = function(val) {
@@ -3265,15 +3468,17 @@ window.handleCatNameInput = function(val) {
     editingCategories[selectedCatIndex].name = val;
     const activeItem = document.querySelector(`.cat-tree-item[data-index="${selectedCatIndex}"] .cat-item-name`);
     if (activeItem) activeItem.textContent = val || "이름 없음";
+    updateCategorySaveButtonState();
   }
 };
 
 /**
- * 카테고리 주의 및 설명 실시간 입력 핸들러
+ * 게시판 안내 문구 실시간 입력 핸들러
  */
 window.handleCatDescInput = function(val) {
   if (selectedCatIndex >= 0 && selectedCatIndex < editingCategories.length) {
     editingCategories[selectedCatIndex].description = val;
+    updateCategorySaveButtonState();
   }
 };
 
@@ -3293,10 +3498,11 @@ window.handleCatSettingChange = function() {
   cat.showCount = showCountChk ? showCountChk.checked : true;
   cat.isPublic = publicYes ? publicYes.checked : true;
   
-  // 글 열람 권한 상태 저장 (all / member / admin)
+  // 글 열람 권한 상태 저장 (all / member / admin) 및 라디오 카드 선택 강조 동기화
   if (readPermAdmin && readPermAdmin.checked) cat.readPermission = "admin";
   else if (readPermMember && readPermMember.checked) cat.readPermission = "member";
   else cat.readPermission = "all";
+  syncReadPermissionCardSelection();
 
   if (isDefaultChk && isDefaultChk.checked) {
     editingCategories.forEach(c => c.isDefault = false);
@@ -3310,6 +3516,7 @@ window.handleCatSettingChange = function() {
   else cat.viewType = "list";
 
   renderCategoryEditorList();
+  updateCategorySaveButtonState();
 };
 
 window.toggleCatIconPicker = function(e) {
@@ -3322,12 +3529,15 @@ window.toggleCatIconPicker = function(e) {
 
 window.selectCategoryIcon = function(icon) {
   if (selectedCatIndex >= 0 && selectedCatIndex < editingCategories.length) {
-    editingCategories[selectedCatIndex].icon = icon;
+    const normalizedIconKey = resolveCategoryIconKey(icon);
+    editingCategories[selectedCatIndex].icon = normalizedIconKey;
     const iconPreview = document.getElementById("cat-selected-icon-preview");
-    if (iconPreview) iconPreview.textContent = icon;
+    if (iconPreview) iconPreview.innerHTML = renderCategoryIconSvg(normalizedIconKey);
+    syncIconPickerActiveState(normalizedIconKey);
     const dropdown = document.getElementById("cat-icon-picker-dropdown");
     if (dropdown) dropdown.style.display = "none";
     renderCategoryEditorList();
+    updateCategorySaveButtonState();
   }
 };
 
@@ -3344,7 +3554,7 @@ window.addNewCategoryItem = function() {
   const newItem = {
     id: newId,
     name: "새 카테고리",
-    icon: "📁",
+    icon: "folder",
     description: "",
     isPublic: true,
     readPermission: "all",
@@ -3358,6 +3568,7 @@ window.addNewCategoryItem = function() {
   selectedCatIndex = editingCategories.length - 1;
   renderCategoryEditorList();
   bindCategoryDetailForm();
+  updateCategorySaveButtonState();
   const nameInput = document.getElementById("cat-detail-name");
   if (nameInput) {
     nameInput.focus();
@@ -3379,6 +3590,7 @@ window.addNewDividerItem = function() {
   }
   renderCategoryEditorList();
   bindCategoryDetailForm();
+  updateCategorySaveButtonState();
 };
 
 window.deleteSelectedCategoryItem = function() {
@@ -3395,6 +3607,7 @@ window.deleteSelectedCategoryItem = function() {
     }
     renderCategoryEditorList();
     bindCategoryDetailForm();
+    updateCategorySaveButtonState();
   }
 };
 
@@ -3420,12 +3633,16 @@ window.moveCategoryOrder = function(dir) {
   }
   renderCategoryEditorList();
   bindCategoryDetailForm();
+  updateCategorySaveButtonState();
 };
 
 /**
  * 에디터에서 변경한 카테고리 목록을 Firestore에 저장하고 화면을 즉시 동기화하는 함수
  */
 async function saveCategoryManageChanges() {
+  if (JSON.stringify(editingCategories) === initialCategoriesSnapshot) {
+    return;
+  }
   try {
     const validCats = editingCategories.filter(c => c.type !== "divider");
     if (validCats.length === 0) {
@@ -3439,6 +3656,8 @@ async function saveCategoryManageChanges() {
       updatedBy: window.currentUserUid || "admin"
     });
     currentCategories = JSON.parse(JSON.stringify(editingCategories));
+    initialCategoriesSnapshot = JSON.stringify(editingCategories);
+    updateCategorySaveButtonState();
     // 카테고리 저장 즉시 로컬 캐시를 최신화하여 화면 새로고침 시에도 지연 없이 즉시 반영
     try {
       localStorage.setItem("community_cached_categories", JSON.stringify(currentCategories));

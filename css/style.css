@@ -5382,6 +5382,32 @@ body.home-page {
   justify-content: space-between;
 }
 
+/* 사이드바 메뉴 타이틀 및 카테고리 공용 선형 SVG 아이콘 규격 */
+.cafe-menu-title-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cat-svg-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.cat-svg-icon.is-title-accent {
+  width: 15px;
+  height: 15px;
+  color: #00f3ff;
+}
+
 .cafe-menu-list {
   list-style: none;
   padding: 0;
@@ -5395,6 +5421,7 @@ body.home-page {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.65rem 0.85rem;
   border-radius: 10px;
   color: #cbd5e1;
@@ -5404,10 +5431,35 @@ body.home-page {
   transition: all 0.2s ease;
 }
 
+/* 사이드바 메뉴 항목 내 선형 아이콘과 텍스트 정렬 래퍼 */
+.cafe-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.cafe-menu-label .cat-svg-icon {
+  color: #94a3b8;
+  transition: color 0.2s ease;
+}
+
+.cafe-menu-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cafe-menu-item:hover, .cafe-menu-item.active {
   background: rgba(0, 243, 255, 0.12);
   color: #ffffff;
   border-left: 3px solid #00f3ff;
+}
+
+.cafe-menu-item:hover .cafe-menu-label .cat-svg-icon,
+.cafe-menu-item.active .cafe-menu-label .cat-svg-icon {
+  color: #00f3ff;
 }
 
 .cafe-menu-count {
@@ -5455,6 +5507,15 @@ body.home-page {
   font-size: 1.4rem;
   font-weight: 800;
   color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cafe-board-name .cat-svg-icon {
+  width: 22px;
+  height: 22px;
+  color: #00f3ff;
 }
 
 .cafe-total-count {
@@ -5500,7 +5561,145 @@ body.home-page {
 .cafe-header-controls {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* 게시판 상단 우측 인라인 빠른 검색 입력창 래퍼 */
+.cafe-header-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 215px;
+  background: rgba(10, 15, 30, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 9px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, width 0.2s ease;
+}
+
+.cafe-header-search-wrap:focus-within {
+  width: 245px;
+  border-color: rgba(0, 243, 255, 0.55);
+  box-shadow: 0 0 0 3px rgba(0, 243, 255, 0.1);
+}
+
+.cafe-header-search-icon {
+  position: absolute;
+  left: 0.7rem;
+  color: #64748b;
+  font-size: 0.8rem;
+  pointer-events: none;
+  transition: color 0.2s ease;
+}
+
+.cafe-header-search-wrap:focus-within .cafe-header-search-icon {
+  color: #00f3ff;
+}
+
+.cafe-header-search-input {
+  width: 100%;
+  height: 36px;
+  background: transparent;
+  border: none;
+  padding: 0 1.85rem 0 2.05rem;
+  color: #f1f5f9;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.cafe-header-search-input::placeholder {
+  color: #64748b;
+}
+
+.cafe-header-search-clear {
+  position: absolute;
+  right: 0.35rem;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cafe-header-search-clear:hover {
+  background: rgba(244, 63, 94, 0.25);
+  color: #fda4af;
+}
+
+/* 다크 테마 전용 공지 숨기기 슬라이드 토글 스위치 */
+.cafe-toggle-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #94a3b8;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  padding: 0.2rem 0.15rem;
+  transition: color 0.2s ease;
+}
+
+.cafe-toggle-switch-label:hover {
+  color: #e2e8f0;
+}
+
+.cafe-toggle-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.cafe-toggle-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  flex-shrink: 0;
+}
+
+.cafe-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #94a3b8;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.cafe-toggle-input:checked + .cafe-toggle-track {
+  background: rgba(0, 243, 255, 0.2);
+  border-color: rgba(0, 243, 255, 0.65);
+  box-shadow: 0 0 8px rgba(0, 243, 255, 0.2);
+}
+
+.cafe-toggle-input:checked + .cafe-toggle-track .cafe-toggle-thumb {
+  transform: translateX(16px);
+  background: #00f3ff;
+}
+
+.cafe-toggle-input:checked ~ .cafe-toggle-text {
+  color: #e2e8f0;
+}
+
+.cafe-toggle-input:focus-visible + .cafe-toggle-track {
+  outline: 2px solid rgba(0, 243, 255, 0.65);
+  outline-offset: 2px;
 }
 
 .cafe-checkbox-label {
@@ -5574,26 +5773,70 @@ body.home-page {
   text-align: center;
 }
 
+/* 상태 배지 톤 정제 - 필독·공지·비밀글·회원전용만 은은한 컬러 필로 강조 */
 .badge-must-read {
-  background: rgba(239, 68, 68, 0.2);
-  color: #ef4444;
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  padding: 0.15rem 0.45rem;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  background: rgba(244, 63, 94, 0.14);
+  color: #fb7185;
+  border: 1px solid rgba(244, 63, 94, 0.32);
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
-  margin-right: 0.4rem;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .badge-notice {
-  background: rgba(245, 158, 11, 0.2);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  padding: 0.15rem 0.45rem;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
-  margin-right: 0.4rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.badge-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  background: rgba(245, 158, 11, 0.11);
+  color: #f5b942;
+  border: 1px solid rgba(245, 158, 11, 0.26);
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.badge-secret i,
+.badge-member i {
+  font-size: 0.65rem;
+}
+
+.badge-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  background: rgba(129, 140, 248, 0.12);
+  color: #a5b4fc;
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 /* 모바일 전용 뱃지 (데스크톱 기본 숨김) */
@@ -5602,14 +5845,17 @@ body.home-page {
 }
 
 .badge-general {
-  background: rgba(0, 243, 255, 0.1);
-  color: #00f3ff;
-  border: 1px solid rgba(0, 243, 255, 0.25);
-  padding: 0.15rem 0.45rem;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
   font-size: 0.72rem;
-  font-weight: 700;
-  margin-right: 0.4rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 /* 상단 고정 공지글 전용 번호 뱃지 (확성기 아이콘 포함) - 줄바꿈 100% 차단 및 단정 정렬 */
@@ -5691,26 +5937,65 @@ body.home-page {
   color: #00f3ff;
 }
 
-.cafe-comment-cnt {
-  color: #ef4444;
-  font-weight: 700;
-  font-size: 0.82rem;
-  margin-left: 0.35rem;
+/* 게시글 제목 옆 무채색 첨부·이미지·댓글 인라인 메타 그룹 (시각적 피로 완화) */
+.cafe-post-meta-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  margin-left: 0.3rem;
+  color: #8b9bb4;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
+.cafe-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  color: #8b9bb4;
+  transition: color 0.15s ease;
+}
+
+.cafe-meta-chip i {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
+.cafe-meta-sep {
+  color: rgba(148, 163, 184, 0.35);
+  font-size: 0.7rem;
+  user-select: none;
+}
+
+.cafe-table tr:hover .cafe-meta-chip {
+  color: #cbd5e1;
+}
+
+.cafe-comment-cnt {
+  color: #94a3b8;
+  font-weight: 600;
+  font-size: 0.78rem;
+  margin-left: 0.25rem;
+}
+
+/* 새 글(N) 배지 - 원색 빨강 대신 다크 테마에 조화로운 소프트 코랄 필 */
 .cafe-new-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  background: #ef4444;
-  color: #ffffff;
-  font-size: 0.65rem;
-  font-weight: 900;
-  border-radius: 50%;
-  margin-left: 0.3rem;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 0.24rem;
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.38);
+  font-size: 0.62rem;
+  font-weight: 800;
+  border-radius: 999px;
+  margin-left: 0.25rem;
   vertical-align: middle;
+  letter-spacing: 0.02em;
 }
 
 .cafe-author-box {
@@ -6063,6 +6348,17 @@ body.home-page {
     justify-content: space-between !important;
     gap: 0.5rem !important;
     width: 100% !important;
+  }
+
+  /* 모바일 상단 인라인 검색창 전체 폭 배치 및 포커스 확장 고정 */
+  .cafe-header-search-wrap,
+  .cafe-header-search-wrap:focus-within {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+
+  .cafe-toggle-switch-label {
+    font-size: 0.8rem !important;
   }
 
   /* 모바일 글쓰기 버튼 크기 최적화 */
@@ -6683,7 +6979,15 @@ body.home-page {
 }
 
 .cat-item-icon {
-  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.cat-tree-item.active .cat-item-icon {
+  color: #00f3ff;
 }
 
 .cat-item-name {
@@ -6733,11 +7037,7 @@ body.home-page {
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
-.cat-perm-radio-vertical {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.65rem;
-}
+/* 기존 .cat-perm-radio-vertical 규칙은 하단 .cat-radio-group.cat-perm-radio-vertical 선택자에서 우선순위 충돌 없이 정의 */
 
 /* 카테고리 관리 · 글쓰기 권한 등급 다중 선택 체크박스 그리드 스타일셋 */
 .cat-roles-checkbox-grid {
@@ -6829,15 +7129,16 @@ body.home-page {
 }
 
 .cat-form-row.indent {
-  padding-left: 110px;
+  padding-left: 132px;
 }
 
 .cat-form-label {
-  width: 100px;
-  font-size: 0.9rem;
+  width: 116px;
+  font-size: 0.88rem;
   font-weight: 700;
   color: #cbd5e1;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .cat-input-text {
@@ -6867,48 +7168,71 @@ body.home-page {
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid rgba(0, 243, 255, 0.35);
   border-radius: 8px;
-  padding: 0.55rem 0.75rem;
-  font-size: 1rem;
+  padding: 0.52rem 0.72rem;
+  font-size: 0.95rem;
   cursor: pointer;
-  color: #ffffff;
-  display: flex;
+  color: #e2e8f0;
+  display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.45rem;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.btn-cat-icon-picker:hover {
+  border-color: #00f3ff;
+  background: rgba(0, 243, 255, 0.08);
+}
+
+.cat-selected-icon-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #00f3ff;
 }
 
 .cat-icon-picker-dropdown {
   position: absolute;
-  top: 105%;
+  top: 108%;
   left: 0;
   background: #0b1329;
-  border: 1px solid #00f3ff;
-  border-radius: 8px;
-  padding: 0.6rem;
+  border: 1px solid rgba(0, 243, 255, 0.55);
+  border-radius: 10px;
+  padding: 0.65rem;
   z-index: 1000;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
-  width: 220px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.8);
+  width: 224px;
 }
 
 .cat-icon-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 0.4rem;
+  gap: 0.42rem;
 }
 
 .icon-opt {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  padding: 0.4rem;
-  font-size: 1.15rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 0.5rem;
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.15s ease;
 }
 
-.icon-opt:hover {
-  background: rgba(0, 243, 255, 0.2);
+.icon-opt .cat-svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-opt:hover,
+.icon-opt.active {
+  background: rgba(0, 243, 255, 0.16);
   border-color: #00f3ff;
-  transform: scale(1.1);
+  color: #00f3ff;
+  transform: translateY(-1px);
 }
 
 /* 라디오 & 체크박스 */
@@ -6916,6 +7240,123 @@ body.home-page {
   display: flex;
   gap: 1.25rem;
   align-items: center;
+}
+
+/* 글 열람 권한 3단 선택형 라디오 카드 스택 - 좌측 기준선 정렬 강제 및 넓은 클릭 영역 제공 */
+.cat-radio-group.cat-perm-radio-vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+  width: 100%;
+  flex: 1;
+}
+
+.cat-perm-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.75rem 0.95rem;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  text-align: left;
+}
+
+.cat-perm-card:hover {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(0, 243, 255, 0.32);
+}
+
+.cat-perm-card input[type="radio"] {
+  margin: 0.22rem 0 0;
+  accent-color: #00f3ff;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.cat-perm-card-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(0, 243, 255, 0.1);
+  border: 1px solid rgba(0, 243, 255, 0.22);
+  color: #38bdf8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+
+.cat-perm-card-icon.is-member {
+  background: rgba(129, 140, 248, 0.12);
+  border-color: rgba(129, 140, 248, 0.26);
+  color: #a5b4fc;
+}
+
+.cat-perm-card-icon.is-admin {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #fbbf24;
+}
+
+.cat-perm-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.cat-perm-card-title {
+  color: #f1f5f9;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cat-perm-card-desc {
+  color: #94a3b8;
+  font-size: 0.77rem;
+  line-height: 1.4;
+}
+
+.cat-perm-card-desc.is-warn {
+  color: #fca5a5;
+}
+
+.cat-perm-card.is-selected,
+.cat-perm-card:has(input:checked) {
+  background: rgba(0, 243, 255, 0.08);
+  border-color: rgba(0, 243, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 243, 255, 0.14);
+}
+
+.cat-perm-card.is-danger-tone.is-selected,
+.cat-perm-card.is-danger-tone:has(input:checked) {
+  background: rgba(245, 158, 11, 0.09);
+  border-color: rgba(245, 158, 11, 0.55);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.14);
+}
+
+/* 변경사항 저장 버튼 비활성화 상태(변경 없음) 스타일 */
+.btn-cat-save:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none !important;
+  transform: none !important;
+  filter: grayscale(0.35);
+}
+
+.btn-cat-save:disabled:hover {
+  transform: none !important;
+  box-shadow: none !important;
 }
 
 .cat-radio-label, .cat-checkbox-label {

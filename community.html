@@ -36,8 +36,8 @@
   <link rel="icon" type="image/png" href="/img/logo.png?v=261209_7">
   <link rel="apple-touch-icon" href="/img/logo.png?v=261209_7">
 
-  <!-- 메인 스타일시트 연동 및 캐시 관리 버전 갱신 (버전: v=261209_1) -->
-  <link rel="stylesheet" href="css/style.css?v=261210_2">
+  <!-- 메인 스타일시트 연동 및 캐시 관리 버전 갱신 (버전: v=261214_1) -->
+  <link rel="stylesheet" href="css/style.css?v=261214_1">
 
   <!-- 커뮤니티 첨부 배열 초기화 및 파일 선택 위임 핸들러 (상세 렌더링·압축은 js/community.js 모듈이 담당) -->
   <script>
@@ -182,19 +182,79 @@
       <!-- 게시판 메뉴 카드 -->
       <div class="cafe-menu-card">
         <div class="cafe-menu-title">
-          <span>★ 즐겨찾는 게시판</span>
+          <span class="cafe-menu-title-inner">
+            <svg class="cat-svg-icon is-title-accent" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            즐겨찾는 게시판
+          </span>
           <i class="fa-solid fa-chevron-down"></i>
         </div>
         <ul class="cafe-menu-list" id="cafe-sidebar-menu-list">
-          <!-- 초기 하드코딩된 구형 6개 항목은 완전 삭제하고 전체글보기만 유지, 하단 인라인 캐시 스크립트로 최신 카테고리 0.001초 즉시 주입 -->
+          <!-- 초기 렌더링 시 전체글보기 항목에 선형 SVG 아이콘 적용, 하단 SWR 스크립트가 캐시된 카테고리를 즉시 주입 -->
           <li class="cafe-menu-item active" data-board="all">
-            <span>📋 전체글보기</span>
+            <span class="cafe-menu-label"><svg class="cat-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg><span class="cafe-menu-text">전체글보기</span></span>
             <span class="cafe-menu-count" id="count-all">0</span>
           </li>
         </ul>
         <script>
-          /* 0.001초 깜빡임 방지 로컬 스토리지 SWR 인라인 스크립트 - HTML 이스케이프 적용 후 카테고리 선렌더링 */
+          /* 커뮤니티 공용 선형 SVG 아이콘 레지스트리 및 0.001초 SWR 사이드바 선렌더링 스크립트 */
           (function () {
+            var SVG_PATHS = {
+              "layers": '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+              "megaphone": '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+              "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+              "stethoscope": '<path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/>',
+              "shield": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+              "passport": '<rect width="18" height="14" x="3" y="5" rx="2"/><circle cx="9" cy="12" r="2"/><path d="M14 10h4"/><path d="M14 14h4"/>',
+              "briefcase": '<rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+              "file-text": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+              "hospital": '<path d="M12 6v4"/><path d="M14 14h-4"/><path d="M14 18h-4"/><path d="M14 8h-4"/><path d="M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/><path d="M18 22V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v18"/>',
+              "message-square": '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+              "pin": '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+              "lightbulb": '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+              "star": '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+              "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+              "pill": '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+              "help-circle": '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+              "sparkles": '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>'
+            };
+
+            /* 기존 Firestore·로컬스토리지에 저장된 OS 이모지를 대응 선형 SVG 아이콘 키로 자동 변환하는 하위 호환 맵 */
+            var LEGACY_EMOJI_MAP = {
+              "📢": "megaphone",
+              "📁": "folder",
+              "📂": "folder",
+              "🩺": "stethoscope",
+              "🛡️": "shield",
+              "🛡": "shield",
+              "🛂": "passport",
+              "💼": "briefcase",
+              "📄": "file-text",
+              "📝": "file-text",
+              "🏥": "hospital",
+              "💬": "message-square",
+              "📌": "pin",
+              "💡": "lightbulb",
+              "⭐": "star",
+              "🌐": "globe",
+              "📋": "layers",
+              "💊": "pill",
+              "❓": "help-circle",
+              "🎉": "sparkles"
+            };
+
+            window.COMMUNITY_SVG_PATHS = SVG_PATHS;
+            window.resolveCategoryIconKey = function (rawIcon) {
+              var key = String(rawIcon || "").trim();
+              if (SVG_PATHS[key]) return key;
+              if (LEGACY_EMOJI_MAP[key]) return LEGACY_EMOJI_MAP[key];
+              return "folder";
+            };
+            window.renderCategoryIconSvg = function (rawIcon, extraClass) {
+              var resolvedKey = window.resolveCategoryIconKey(rawIcon);
+              var cls = extraClass ? "cat-svg-icon " + extraClass : "cat-svg-icon";
+              return '<svg class="' + cls + '" viewBox="0 0 24 24" aria-hidden="true">' + (SVG_PATHS[resolvedKey] || SVG_PATHS.folder) + "</svg>";
+            };
+
             function esc(str) {
               return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
             }
@@ -205,13 +265,13 @@
                 if (Array.isArray(cats) && cats.length > 0) {
                   var listEl = document.getElementById("cafe-sidebar-menu-list");
                   if (listEl) {
-                    var html = '<li class="cafe-menu-item active" data-board="all"><span>📋 전체글보기</span><span class="cafe-menu-count" id="count-all">0</span></li>';
+                    var html = '<li class="cafe-menu-item active" data-board="all"><span class="cafe-menu-label">' + window.renderCategoryIconSvg("layers") + '<span class="cafe-menu-text">전체글보기</span></span><span class="cafe-menu-count" id="count-all">0</span></li>';
                     cats.forEach(function (c) {
                       if (c.type === "divider") {
                         html += '<li class="cafe-menu-divider"></li>';
                       } else if (c.isPublic !== false) {
                         var sid = esc(c.id);
-                        html += '<li class="cafe-menu-item" data-board="' + sid + '"><span>' + esc(c.icon || "📁") + " " + esc(c.name || "") + '</span><span class="cafe-menu-count" id="count-' + sid + '">0</span></li>';
+                        html += '<li class="cafe-menu-item" data-board="' + sid + '"><span class="cafe-menu-label">' + window.renderCategoryIconSvg(c.icon || "folder") + '<span class="cafe-menu-text">' + esc(c.name || "") + '</span></span><span class="cafe-menu-count" id="count-' + sid + '">0</span></li>';
                       }
                     });
                     listEl.innerHTML = html;
@@ -243,13 +303,26 @@
             </div>
           </div>
           <div class="cafe-header-controls">
-            <!-- 상단 메인 글쓰기 버튼 추가 -->
+            <!-- 상단 인라인 빠른 검색 입력창 (제목/작성자 실시간 필터링 및 하단 상세 검색과 양방향 동기화) -->
+            <div class="cafe-header-search-wrap">
+              <i class="fa-solid fa-magnifying-glass cafe-header-search-icon" aria-hidden="true"></i>
+              <input type="text" id="header-search-keyword" class="cafe-header-search-input" placeholder="제목·작성자 빠른 검색" autocomplete="off" aria-label="게시글 빠른 검색">
+              <button type="button" id="btn-header-search-clear" class="cafe-header-search-clear" title="검색어 지우기" aria-label="검색어 지우기" style="display: none;">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <!-- 상단 메인 글쓰기 버튼 -->
             <button type="button" id="btn-main-write" class="btn-cafe-write" onclick="showCafeWriteSection()"
-              style="width: auto; padding: 0.45rem 1.1rem; font-size: 0.85rem; margin-right: 0.5rem;">
+              style="width: auto; padding: 0.45rem 1.05rem; font-size: 0.85rem; margin-top: 0;">
               <i class="fa-solid fa-pen"></i> 글쓰기
             </button>
-            <label class="cafe-checkbox-label">
-              <input type="checkbox" id="chk-hide-notice"> 공지 숨기기
+            <!-- 다크 테마 전용 커스텀 공지 숨기기 토글 스위치 -->
+            <label class="cafe-toggle-switch-label" for="chk-hide-notice">
+              <input type="checkbox" id="chk-hide-notice" class="cafe-toggle-input">
+              <span class="cafe-toggle-track" aria-hidden="true">
+                <span class="cafe-toggle-thumb"></span>
+              </span>
+              <span class="cafe-toggle-text">공지 숨기기</span>
             </label>
             <!-- 수량 보기 선택 드롭다운 (10개, 15개, 20개, 30개, 40개, 50개) -->
             <select id="select-per-page" class="cafe-select-perpage">
@@ -354,12 +427,12 @@
           <div style="display: flex; gap: 0.85rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center;">
             <select id="write-board-select" class="cafe-search-select"
               style="flex: 1; min-width: 180px; background: rgba(10, 15, 30, 0.9); font-weight: 700; color: #00f3ff;">
-              <option value="notice">📢 공지사항</option>
-              <option value="clinic">🏥 병원정보</option>
-              <option value="insurance">🛡️ 보험정보</option>
-              <option value="visa">🛂 비자정보</option>
-              <option value="job">💼 구인구직</option>
-              <option value="resume">📄 이력서업로드</option>
+              <option value="notice">공지사항</option>
+              <option value="clinic">병원정보</option>
+              <option value="insurance">보험정보</option>
+              <option value="visa">비자정보</option>
+              <option value="job">구인구직</option>
+              <option value="resume">이력서업로드</option>
             </select>
             <!-- 관리자 전용 공지글 설정 체크박스 옵션 -->
             <label id="write-notice-check-wrapper" class="cafe-checkbox-label" style="display: none; align-items: center; gap: 0.4rem; color: #f59e0b; font-weight: 700; font-size: 0.88rem; cursor: pointer; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); padding: 0.45rem 0.85rem; border-radius: 8px; user-select: none;">
@@ -445,9 +518,9 @@
               style="padding: 0.45rem 1.1rem; font-size: 0.88rem; border-radius: 8px; cursor: pointer; background: rgba(255,255,255,0.1); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.2);">
               취소
             </button>
-            <button type="button" id="btn-save-cat-manage-top" onclick="window.saveCategoryManageChanges()" class="btn-cafe-write"
-              style="width: auto; padding: 0.45rem 1.4rem; font-size: 0.9rem;">
-              확인
+            <button type="button" id="btn-save-cat-manage-top" onclick="window.saveCategoryManageChanges()" class="btn-cafe-write btn-cat-save" disabled
+              style="width: auto; padding: 0.45rem 1.3rem; font-size: 0.88rem; margin-top: 0;">
+              <i class="fa-solid fa-floppy-disk"></i> 변경사항 저장
             </button>
           </div>
         </div>
@@ -499,29 +572,32 @@
               <div class="cat-form-row">
                 <label class="cat-form-label" for="cat-detail-name">카테고리명</label>
                 <div style="display: flex; gap: 0.5rem; width: 100%;">
-                  <!-- 아이콘 선택 버튼 및 드롭다운 -->
+                  <!-- 통일된 선형 SVG 아이콘 선택 버튼 및 드롭다운 -->
                   <div class="cat-icon-picker-wrap">
-                    <button type="button" id="btn-cat-icon-picker" class="btn-cat-icon-picker" onclick="window.toggleCatIconPicker(event)">
-                      <span id="cat-selected-icon-preview">📢</span> ▾
+                    <button type="button" id="btn-cat-icon-picker" class="btn-cat-icon-picker" onclick="window.toggleCatIconPicker(event)" title="카테고리 아이콘 선택">
+                      <span id="cat-selected-icon-preview" class="cat-selected-icon-preview">
+                        <svg class="cat-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+                      </span>
+                      <i class="fa-solid fa-chevron-down" style="font-size: 0.7rem; color: #94a3b8;"></i>
                     </button>
                     <div id="cat-icon-picker-dropdown" class="cat-icon-picker-dropdown" style="display: none;">
                       <div class="cat-icon-grid">
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('📢')">📢</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('🏥')">🏥</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('🛡️')">🛡️</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('🛂')">🛂</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('💼')">💼</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('📄')">📄</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('💬')">💬</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('📌')">📌</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('💡')">💡</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('⭐')">⭐</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('🌐')">🌐</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('📋')">📋</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('💊')">💊</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('🩺')">🩺</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('❓')">❓</button>
-                        <button type="button" class="icon-opt" onclick="window.selectCategoryIcon('🎉')">🎉</button>
+                        <button type="button" class="icon-opt" data-icon-key="megaphone" title="공지사항" onclick="window.selectCategoryIcon('megaphone')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="folder" title="일반 게시판" onclick="window.selectCategoryIcon('folder')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="hospital" title="병원정보" onclick="window.selectCategoryIcon('hospital')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M12 6v4"/><path d="M14 14h-4"/><path d="M14 18h-4"/><path d="M14 8h-4"/><path d="M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/><path d="M18 22V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v18"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="stethoscope" title="건강정보" onclick="window.selectCategoryIcon('stethoscope')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="shield" title="보험정보" onclick="window.selectCategoryIcon('shield')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="passport" title="비자정보" onclick="window.selectCategoryIcon('passport')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2"/><circle cx="9" cy="12" r="2"/><path d="M14 10h4"/><path d="M14 14h4"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="briefcase" title="구인구직" onclick="window.selectCategoryIcon('briefcase')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="file-text" title="이력서·문서" onclick="window.selectCategoryIcon('file-text')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="message-square" title="자유소통" onclick="window.selectCategoryIcon('message-square')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="pin" title="고정·안내" onclick="window.selectCategoryIcon('pin')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="lightbulb" title="생활 팁" onclick="window.selectCategoryIcon('lightbulb')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="star" title="추천·인기" onclick="window.selectCategoryIcon('star')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="globe" title="글로벌" onclick="window.selectCategoryIcon('globe')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="pill" title="의약정보" onclick="window.selectCategoryIcon('pill')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="help-circle" title="질문·문의" onclick="window.selectCategoryIcon('help-circle')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
+                        <button type="button" class="icon-opt" data-icon-key="sparkles" title="이벤트·소식" onclick="window.selectCategoryIcon('sparkles')"><svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg></button>
                       </div>
                     </div>
                   </div>
@@ -529,12 +605,12 @@
                 </div>
               </div>
 
-              <!-- 1-1. 카테고리 주의 및 설명 입력 필드 -->
+              <!-- 1-1. 게시판 안내 문구 입력 필드 -->
               <div class="cat-form-row" style="align-items: flex-start;">
-                <label class="cat-form-label" for="cat-detail-desc" style="margin-top: 0.45rem;">주의및설명</label>
+                <label class="cat-form-label" for="cat-detail-desc" style="margin-top: 0.45rem;">게시판 안내 문구</label>
                 <div style="width: 100%;">
                   <textarea id="cat-detail-desc" class="cat-input-text" rows="3"
-                    placeholder="해당 카테고리 게시판 제목 바로 아래에 노출할 주의사항 및 설명을 입력하세요"
+                    placeholder="게시판 제목 바로 아래에 표시할 안내 문구 및 주의사항을 입력하세요"
                     style="width: 100%; min-height: 75px; resize: vertical; line-height: 1.5; font-family: inherit;"
                     oninput="window.handleCatDescInput(this.value)"></textarea>
                 </div>
@@ -563,21 +639,39 @@
                 </div>
               </div>
 
-              <!-- 3. [신규 추가] 글 열람 권한 (전체공개 / 회원전용 / 비밀글·관리자전용) -->
+              <!-- 3. 글 열람 권한 - 좌측 기준선 정렬 3단 선택형 라디오 카드 스택 -->
               <div class="cat-form-row" style="align-items: flex-start;">
-                <span class="cat-form-label" style="margin-top: 0.2rem;">글 열람 권한</span>
-                <div class="cat-radio-group cat-perm-radio-vertical">
-                  <label class="cat-radio-label">
+                <span class="cat-form-label" style="margin-top: 0.55rem;">글 열람 권한</span>
+                <div class="cat-radio-group cat-perm-radio-vertical" id="cat-read-perm-card-group">
+                  <label class="cat-perm-card" data-perm="all">
                     <input type="radio" name="cat-read-perm" id="cat-read-perm-all" value="all" onchange="window.handleCatSettingChange()">
-                    <span>🌐 <strong>전체 공개</strong> <small style="color: #94a3b8; font-size: 0.78rem;">(비로그인 방문자 포함 누구나 열람)</small></span>
+                    <span class="cat-perm-card-icon" aria-hidden="true">
+                      <svg class="cat-svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                    </span>
+                    <span class="cat-perm-card-body">
+                      <strong class="cat-perm-card-title">전체 공개</strong>
+                      <span class="cat-perm-card-desc">비로그인 방문자 포함 누구나 게시글을 열람할 수 있습니다.</span>
+                    </span>
                   </label>
-                  <label class="cat-radio-label">
+                  <label class="cat-perm-card" data-perm="member">
                     <input type="radio" name="cat-read-perm" id="cat-read-perm-member" value="member" onchange="window.handleCatSettingChange()">
-                    <span>👥 <strong>회원 전용</strong> <small style="color: #94a3b8; font-size: 0.78rem;">(로그인한 가입 회원만 열람 가능)</small></span>
+                    <span class="cat-perm-card-icon is-member" aria-hidden="true">
+                      <svg class="cat-svg-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </span>
+                    <span class="cat-perm-card-body">
+                      <strong class="cat-perm-card-title">회원 전용</strong>
+                      <span class="cat-perm-card-desc">로그인한 가입 회원만 게시글 내용을 열람할 수 있습니다.</span>
+                    </span>
                   </label>
-                  <label class="cat-radio-label">
+                  <label class="cat-perm-card is-danger-tone" data-perm="admin">
                     <input type="radio" name="cat-read-perm" id="cat-read-perm-admin" value="admin" onchange="window.handleCatSettingChange()">
-                    <span>🔒 <strong>비밀글 / 관리자 전용</strong> <small style="color: #fca5a5; font-size: 0.78rem;">(작성자 본인 및 관리자만 열람 - 이력서 방식)</small></span>
+                    <span class="cat-perm-card-icon is-admin" aria-hidden="true">
+                      <svg class="cat-svg-icon" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    </span>
+                    <span class="cat-perm-card-body">
+                      <strong class="cat-perm-card-title">비밀글 / 관리자 전용</strong>
+                      <span class="cat-perm-card-desc is-warn">작성자 본인 및 관리자만 열람 가능합니다. (이력서 제출 방식)</span>
+                    </span>
                   </label>
                 </div>
               </div>
@@ -652,9 +746,9 @@
             style="padding: 0.6rem 1.6rem; font-size: 0.95rem; border-radius: 8px; cursor: pointer; background: rgba(255,255,255,0.1); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.2);">
             취소
           </button>
-          <button type="button" id="btn-save-cat-manage-bottom" onclick="window.saveCategoryManageChanges()" class="btn-cafe-write"
-            style="width: auto; padding: 0.6rem 2rem; font-size: 0.95rem;">
-            확인
+          <button type="button" id="btn-save-cat-manage-bottom" onclick="window.saveCategoryManageChanges()" class="btn-cafe-write btn-cat-save" disabled
+            style="width: auto; padding: 0.6rem 1.75rem; font-size: 0.92rem; margin-top: 0;">
+            <i class="fa-solid fa-floppy-disk"></i> 변경사항 저장
           </button>
         </div>
 
@@ -665,10 +759,10 @@
 
   <footer id="global-footer" class="global-footer"></footer>
 
-  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (모듈 JS 파일 버전: v=261212_1) -->
+  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (모듈 JS 파일 버전: v=261214_1) -->
   <script type="module" src="/js/navigation.js?v=261210_2"></script>
   <script type="module" src="/js/auth.js?v=261209_7"></script>
-  <script type="module" src="/js/community.js?v=261212_1"></script>
+  <script type="module" src="/js/community.js?v=261214_1"></script>
 </body>
 
 </html>
