@@ -1116,11 +1116,11 @@
                   style="padding: 0.6rem; font-size: 0.9rem; line-height: 1.4; resize: none;"></textarea>
               </div>
 
-              <!-- 이미지 슬라이드 전환 시간 -->
+              <!-- 이미지 슬라이드 전환 시간 (소수 첫째 자리까지 0.1초 단위 설정 지원) -->
               <div class="form-group" style="display: flex; flex-direction: column; gap: 0.3rem;">
                 <label for="ad-interval" style="font-size: 0.85rem; font-weight: 700;">슬라이드 사진 전환 시간 (초)</label>
-                <input type="number" id="ad-interval" min="1" max="60" required value="4"
-                  placeholder="예: 4 (4초 간격으로 사진 롤링)" style="padding: 0.6rem; font-size: 0.9rem;">
+                <input type="number" id="ad-interval" min="1" max="60" step="0.1" inputmode="decimal" required value="4"
+                  placeholder="예: 3.6 (소수 첫째 자리까지, 1~60초 간격으로 사진 롤링)" style="padding: 0.6rem; font-size: 0.9rem;">
               </div>
 
               <!-- 이미지 URL 동적 리스트 폼 (최소 1장 이상 등록) -->
@@ -1352,11 +1352,11 @@
                   style="padding: 0.6rem; font-size: 0.9rem; line-height: 1.4; resize: none;"></textarea>
               </div>
 
-              <!-- 이미지 슬라이드 전환 시간 (초) -->
+              <!-- 이미지 슬라이드 전환 시간 (초, 소수 첫째 자리까지 0.1초 단위 설정 지원) -->
               <div class="form-group" style="display: flex; flex-direction: column; gap: 0.3rem;">
                 <label for="company-interval" style="font-size: 0.85rem; font-weight: 700;">슬라이드 사진 전환 시간 (초)</label>
-                <input type="number" id="company-interval" min="1" max="60" required value="4"
-                  placeholder="예: 4 (사진이 2장 이상일 때 4초 간격으로 순차 전환)" style="padding: 0.6rem; font-size: 0.9rem;">
+                <input type="number" id="company-interval" min="1" max="60" step="0.1" inputmode="decimal" required value="4"
+                  placeholder="예: 3.6 (사진이 2장 이상일 때 소수 첫째 자리까지, 1~60초 간격으로 순차 전환)" style="padding: 0.6rem; font-size: 0.9rem;">
               </div>
 
               <!-- 사진 이미지 URL 목록 (최소 1개 이상, 다중 추가 및 로컬 파일 업로드 압축 지원) -->
@@ -1672,9 +1672,9 @@
     </div>
   </div>
 
-  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (admin.js 최신 갱신 버전: v=261222_1) -->
+  <!-- 브라우저 캐시 무효화를 위한 버전 관리 적용 (admin.js 최신 갱신 버전: v=261222_2) -->
   <script type="module" src="/js/navigation.js?v=261210_2"></script>
-  <script type="module" src="/js/admin.js?v=261222_1"></script>
+  <script type="module" src="/js/admin.js?v=261222_2"></script>
   <script type="module" src="/js/auth.js?v=261209_7"></script>
 </body>
 

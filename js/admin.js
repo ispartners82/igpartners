@@ -4786,6 +4786,37 @@ function initPage() {
     });
   }
 
+  /**
+   * 슬라이드 전환 시간 입력값(초)을 1.0~60.0초 범위의 소수 첫째 자리로 정규화하고 밀리초(ms) 정수로 변환합니다.
+   * JavaScript 부동소수점 오차를 방지하기 위해 소수 첫째 자리 반올림 후 정수 밀리초로 환산합니다.
+   * @param {string|number} rawSec - 입력된 전환 시간(초)
+   * @param {number} [defaultSec=4] - 유효하지 않은 값일 때 사용할 기본 초
+   * @returns {number} 반올림된 밀리초(ms) 값
+   */
+  function parseSlideIntervalToMs(rawSec, defaultSec = 4) {
+    const parsed = parseFloat(rawSec);
+    if (!Number.isFinite(parsed)) {
+      return Math.round(defaultSec * 1000);
+    }
+    const clamped = Math.min(60, Math.max(1, parsed));
+    const roundedSec = Math.round(clamped * 10) / 10;
+    return Math.round(roundedSec * 1000);
+  }
+
+  /**
+   * Firestore에 저장된 밀리초(ms) 슬라이드 전환 시간을 소수 첫째 자리 초(sec)로 변환합니다.
+   * @param {number} intervalMs - 저장된 밀리초(ms) 값
+   * @param {number} [defaultSec=4] - 값이 없을 때 사용할 기본 초
+   * @returns {number} 소수 첫째 자리까지 정리된 초(sec) 값
+   */
+  function formatSlideIntervalSec(intervalMs, defaultSec = 4) {
+    const ms = Number(intervalMs);
+    if (!Number.isFinite(ms) || ms <= 0) {
+      return defaultSec;
+    }
+    return Math.round((ms / 1000) * 10) / 10;
+  }
+
   // 순서 이동 동작(Swap) 처리를 위해 현재 메모리에 올려진 광고 리스트 캐싱
   let currentLoadedAds = [];
 
@@ -4843,7 +4874,8 @@ function initPage() {
       currentLoadedAds.forEach((ad) => {
         const safeAdId = escapeHtml(ad.id);
         const imagesCount = ad.images ? ad.images.length : 0;
-        const intervalSec = ad.slideInterval ? ad.slideInterval / 1000 : 4;
+        // 저장된 밀리초 전환 시간을 소수 첫째 자리 초 단위로 변환
+        const intervalSec = formatSlideIntervalSec(ad.slideInterval, 4);
 
         html += `
           <tr data-id="${safeAdId}" data-order="${Number(ad.order) || 0}" class="ad-drag-row" draggable="true">
@@ -4881,8 +4913,8 @@ function initPage() {
       const tagVal = document.getElementById("ad-tag").value.trim();
       const titleVal = document.getElementById("ad-title").value.trim();
       const descVal = document.getElementById("ad-desc").value.trim();
-      const intervalSec = parseFloat(document.getElementById("ad-interval").value) || 4;
-      const slideIntervalMs = intervalSec * 1000;
+      // 소수 첫째 자리(0.1초 단위) 입력값을 부동소수점 오차 없이 밀리초(ms)로 변환
+      const slideIntervalMs = parseSlideIntervalToMs(document.getElementById("ad-interval").value, 4);
 
       // 폼 내 이미지 인풋 상자들로부터 활성 URL 값 추출
       const urlInputs = adUrlsContainer.querySelectorAll(".ad-image-url");
@@ -4993,7 +5025,8 @@ function initPage() {
             document.getElementById("ad-tag").value = data.tag || "";
             document.getElementById("ad-title").value = data.title || "";
             document.getElementById("ad-desc").value = data.desc || "";
-            document.getElementById("ad-interval").value = data.slideInterval ? data.slideInterval / 1000 : 4;
+            // 수정 폼에도 소수 첫째 자리 초 단위로 정확히 복원
+            document.getElementById("ad-interval").value = formatSlideIntervalSec(data.slideInterval, 4);
 
             // 이미지 URL 영역 채우기
             if (adUrlsContainer && data.images) {
@@ -5289,7 +5322,8 @@ function initPage() {
       currentLoadedCompanies.forEach((company) => {
         const safeId = escapeHtml(company.id);
         const imagesCount = Array.isArray(company.images) ? company.images.length : 0;
-        const intervalSec = company.slideInterval ? company.slideInterval / 1000 : 4;
+        // 저장된 밀리초 전환 시간을 소수 첫째 자리 초 단위로 변환
+        const intervalSec = formatSlideIntervalSec(company.slideInterval, 4);
 
         html += `
           <tr data-id="${safeId}" data-order="${Number(company.order) || 0}" class="company-drag-row" draggable="true">
@@ -5326,8 +5360,8 @@ function initPage() {
       const nameVal = document.getElementById("company-name").value.trim();
       const subtitleVal = document.getElementById("company-subtitle").value.trim();
       const descVal = document.getElementById("company-desc").value.trim();
-      const intervalSec = parseFloat(document.getElementById("company-interval").value) || 4;
-      const slideIntervalMs = intervalSec * 1000;
+      // 소수 첫째 자리(0.1초 단위) 입력값을 부동소수점 오차 없이 밀리초(ms)로 변환
+      const slideIntervalMs = parseSlideIntervalToMs(document.getElementById("company-interval").value, 4);
 
       // 입력된 모든 이미지 URL 추출
       const urlInputs = companyUrlsContainer.querySelectorAll(".company-image-url");
@@ -5433,7 +5467,8 @@ function initPage() {
             document.getElementById("company-name").value = data.name || data.tag || "";
             document.getElementById("company-subtitle").value = data.subtitle || data.title || "";
             document.getElementById("company-desc").value = data.desc || "";
-            document.getElementById("company-interval").value = data.slideInterval ? data.slideInterval / 1000 : 4;
+            // 수정 폼에도 소수 첫째 자리 초 단위로 정확히 복원
+            document.getElementById("company-interval").value = formatSlideIntervalSec(data.slideInterval, 4);
 
             if (companyUrlsContainer && Array.isArray(data.images) && data.images.length > 0) {
               companyUrlsContainer.innerHTML = "";
