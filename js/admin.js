@@ -22,7 +22,6 @@ import {
 } from "./common-utils.js?v=261209_7";
 // 비어 있는 8개국어(ja, zh, th, lo, ne, id, si, bn) 병원 번역 보강 헬퍼 모듈 임포트
 import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_7";
-import { syncAllUsersPublicMappings } from "./admin-sync-helper.js?v=261209_7";
 import {
   initAdminLiveStats,
   updateLiveDashboardReservations
@@ -3708,32 +3707,6 @@ function initPage() {
   }
 
   // 문자 양식은 관리자 인증 완료 후 onAuthStateChanged 내부에서 안전하게 로드합니다.
-  const btnSyncUserMappings = document.getElementById("btn-sync-user-mappings");
-  if (btnSyncUserMappings) {
-    btnSyncUserMappings.addEventListener("click", async () => {
-      if (currentLoginUserRole !== "super_admin") {
-        alert("최고 관리자만 실행할 수 있는 보안 동기화 기능입니다.");
-        return;
-      }
-      if (!confirm("기존 가입 회원 전체의 아이디 로그인·계정찾기 보안 매핑(usernames / account_recovery)을 일괄 동기화하시겠습니까?")) {
-        return;
-      }
-      btnSyncUserMappings.disabled = true;
-      btnSyncUserMappings.textContent = "동기화 진행 중...";
-      try {
-        const res = await syncAllUsersPublicMappings((done, total) => {
-          btnSyncUserMappings.textContent = `동기화 중 (${done}/${total})...`;
-        });
-        alert(`총 ${res.syncedUsers}명의 회원 보안 매핑 동기화가 완료되었습니다.`);
-      } catch (err) {
-        console.error("보안 매핑 일괄 동기화 실패:", err);
-        alert("동기화 중 오류가 발생했습니다: " + (err.message || err));
-      } finally {
-        btnSyncUserMappings.disabled = false;
-        btnSyncUserMappings.textContent = "🔐 보안 매핑 일괄 동기화";
-      }
-    });
-  }
 
   // 문자발송 탭: '체크한 회원 문자 발송' 메인 실행 버튼 이벤트 핸들러 (솔라피 SMS/LMS 연동)
   const btnSmsSendSubmit = document.getElementById("btn-sms-send-submit");
