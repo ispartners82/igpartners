@@ -18,7 +18,7 @@ import {
   sendPasswordResetEmail,
   deleteUser
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 /**
  * IGPartners 회원가입 & 로그인 모듈
@@ -1509,6 +1509,11 @@ function initAuthModule() {
           const loginForm = document.getElementById("form-auth-login");
           if (loginForm) loginForm.reset();
 
+          // 로그아웃 직전 실시간 회원 접속 세션 문서를 즉시 정리하여 현재 접속자 목록에서 제거
+          if (auth.currentUser && auth.currentUser.uid) {
+            await deleteDoc(doc(db, "active_member_sessions", auth.currentUser.uid)).catch(() => {});
+          }
+
           sessionStorage.clear();
           // 로그아웃 시 로컬 예약 임시 저장소 데이터도 함께 정리하여 다른 계정 노출 방지
           try {
@@ -1633,15 +1638,28 @@ function initAuthModule() {
         if (!userSnap.exists()) return;
         const uData = userSnap.data();
         displayName = uData.name || uData.loginId || user.displayName || user.email || "회원";
+        const resolvedLoginId = String(uData.loginId || (user.email ? user.email.split("@")[0] : "") || "").trim();
+        const resolvedName = String(uData.name || displayName || "").trim();
 
         try {
           sessionStorage.setItem("auth_user_cache", JSON.stringify({
             uid: user.uid,
             email: user.email || uData.email || "",
+            loginId: resolvedLoginId,
+            name: resolvedName,
             displayName: displayName,
             photoURL: defaultPhoto
           }));
         } catch {}
+
+        // 실시간 방문 추적 모듈이 추가 DB 읽기 없이 최신 회원 아이디를 즉시 반영하도록 커스텀 이벤트 발행
+        window.dispatchEvent(new CustomEvent("authProfileCached", {
+          detail: {
+            uid: user.uid,
+            loginId: resolvedLoginId,
+            name: resolvedName
+          }
+        }));
 
         if (userName && userName.textContent !== displayName) {
           userName.textContent = displayName;

@@ -24,8 +24,9 @@ import {
 import { enrichClinicWithMissing8Langs } from "./clinic-translations-8langs.js?v=261209_7";
 import {
   initAdminLiveStats,
+  setAdminLiveStatsRole,
   updateLiveDashboardReservations
-} from "./admin-live-stats.js?v=261210_2";
+} from "./admin-live-stats.js?v=261223_1";
 import { 
   collection, 
   query, 
@@ -948,11 +949,12 @@ function initPage() {
     }
   }
 
-  // auth.js의 실시간 등급/권한 감지기에서 발행하는 이벤트를 수신하여 관리자 탭 UI 0초 즉각 갱신
+  // auth.js의 실시간 등급/권한 감지기에서 발행하는 이벤트를 수신하여 관리자 탭 UI 및 최고 관리자 접속자 아이디 UI 0초 즉각 갱신
   window.addEventListener("rolePermissionsChanged", (e) => {
     if (e.detail && e.detail.permissions) {
       currentLoginUserRole = e.detail.role || currentLoginUserRole;
       applyPermissionsUI(e.detail.permissions);
+      setAdminLiveStatsRole(currentLoginUserRole);
     }
   });
 
@@ -1015,8 +1017,8 @@ function initPage() {
       reservationList.innerHTML = `<tr><td colspan="19" class="table-loading">권한을 확인하는 중입니다...</td></tr>`;
       const permissions = await verifyAndApplyPermissions(user);
       if (permissions) {
-        // 관리자 권한 검증 완료 직후 상단 실시간 라이브 관제 대시보드(추천안 A) 초기화
-        initAdminLiveStats(permissions);
+        // 관리자 권한 검증 완료 직후 상단 실시간 라이브 관제 대시보드(추천안 A) 초기화 (최고 관리자 등급 전달)
+        initAdminLiveStats(permissions, currentLoginUserRole);
 
         // 인증 확인 후 문자 양식 로드 (인증 전 permission-denied 호출 방지)
         if (typeof loadSmsTemplatesFromStorage === "function" && permissions.hasSms) {

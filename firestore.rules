@@ -383,5 +383,44 @@ service cloud.firestore {
       // 이탈 시 본인 세션 삭제 또는 관리자의 만료 세션 자동 정리 허용
       allow delete: if sessionId.size() >= 8 && sessionId.size() <= 64;
     }
+
+    // active_member_sessions (최고 관리자 전용 현재 실시간 접속 회원 아이디 추적 컬렉션)
+    match /active_member_sessions/{uid} {
+      // 회원 아이디 열람은 오직 최고 관리자(super_admin)만 서버 차원에서 단독 허용
+      allow read: if request.auth != null && getUserRole() == "super_admin";
+
+      // 로그인한 회원 본인 UID 일치 및 허용 필드만 생성/갱신 허용 (타인 아이디 위변조 차단)
+      allow create, update: if request.auth != null &&
+        request.auth.uid == uid &&
+        request.resource.data.uid == uid &&
+        request.resource.data.keys().hasOnly([
+          'uid', 'loginId', 'name', 'page', 'lang', 'device', 'lastSeen', 'expiresAt'
+        ]) &&
+        request.resource.data.expiresAt is int;
+
+      // 로그아웃/이탈 시 본인 세션 정리 또는 최고 관리자의 만료 세션 자동 정리 허용
+      allow delete: if request.auth != null && (
+        request.auth.uid == uid ||
+        getUserRole() == "super_admin"
+      );
+    }
+
+    // daily_member_visits (최고 관리자 전용 일자별 총 접속 회원 아이디 기록 서브컬렉션)
+    match /daily_member_visits/{dateKey}/members/{uid} {
+      // 일별 접속 회원 아이디 열람은 오직 최고 관리자(super_admin)만 서버 차원에서 단독 허용
+      allow read: if request.auth != null && getUserRole() == "super_admin";
+
+      // 로그인한 회원 본인의 일자별 접속 기록만 생성/갱신 허용
+      allow create, update: if request.auth != null &&
+        request.auth.uid == uid &&
+        dateKey.matches('^20[0-9]{2}-[0-1][0-9]-[0-3][0-9]$') &&
+        request.resource.data.uid == uid &&
+        request.resource.data.keys().hasOnly([
+          'uid', 'loginId', 'name', 'firstSeen', 'lastSeen', 'lastPage', 'lang', 'device'
+        ]);
+
+      // 오래된 접속 로그 정리는 최고 관리자(super_admin)만 허용
+      allow delete: if request.auth != null && getUserRole() == "super_admin";
+    }
   }
 }
